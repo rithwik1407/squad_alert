@@ -13,6 +13,12 @@ import 'lenis/dist/lenis.css';
 import './index.css';
 import { startSmoothScroll } from './lib/smoothScroll';
 import { listenForAlerts } from './lib/alertSound';
+import { reloadForNewVersion } from './lib/staleReload';
+
+// Vite reports a page file of an older deploy that no longer exists: reload once to get the new version.
+window.addEventListener('vite:preloadError', (e) => {
+  if (reloadForNewVersion()) e.preventDefault();
+});
 
 const qc = new QueryClient({
   defaultOptions: {

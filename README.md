@@ -126,11 +126,13 @@ the API and the alert worker in the same process (`RUN_WORKER_IN_API=true`). Fil
 A free Render service sleeps after about 15 minutes without traffic, and the first visit after that waits 15-30 seconds
 while it starts again. **Keeping it awake** (both free):
 
-- `.github/workflows/keep-alive.yml` pings `/api/ping` every 10 minutes from GitHub Actions. It starts working once it is on
-  the default branch. To use another address set the repository variable `KEEPALIVE_URL`. GitHub turns scheduled workflows
-  off after 60 days with no commits; re-enable it under Actions > Keep server awake if that happens.
-- GitHub can run schedules late, so also add a cron-job.org job (free account > Create cronjob) that opens
-  `https://<service>.onrender.com/api/ping` every 10 minutes.
+- `.github/workflows/keep-alive.yml` keeps one GitHub Actions run going at all times. Each run pings `/api/ping` every
+  4 minutes for about 5h45m, then starts the next run itself. (A plain "every 10 minutes" schedule did not work: GitHub only
+  started it about twice a day.) The hourly schedule restarts the chain if it ever stops. It starts once it is on the default
+  branch, or start it by hand under Actions > Keep server awake > Run workflow. To use another address set the repository
+  variable `KEEPALIVE_URL`. GitHub turns scheduled workflows off after 60 days with no commits; re-enable it there if that happens.
+- As a second pinger, add a cron-job.org job (free account > Create cronjob) that opens
+  `https://<service>.onrender.com/api/ping` every 5 minutes.
 
 One always-on service uses about 730 of the 750 free instance hours Render gives each month, so keep only this one
 free service on the account. If it still sleeps, the site shows a "Waking up the server" note and keeps retrying, and

@@ -1,23 +1,28 @@
 # Keeps the free Render backend awake so SquadSync opens fast and alerts go out on time.
 #
 # Render's free plan puts the server to sleep after ~15 minutes with no visits, and the next
-# visitor waits 15-30 seconds while it starts again. This pings a tiny endpoint every 10 minutes
-# so it never falls asleep. One always-on free service uses ~730 of Render's 750 free hours a
-# month, so keep only this one free service on the Render account.
+# visitor waits 30-60 seconds while it starts again.
 #
-# Free for public repos. GitHub can run scheduled jobs a few minutes late, so for extra safety
-# also add a cron-job.org job (see README "Keeping it awake").
+# Why this is not a plain "every 10 minutes" schedule: GitHub treats short schedules as best effort
+# and on this repo only started them about twice a day, so the server slept for hours in between.
+# Instead each run stays alive for ~5h45m and pings every 4 minutes, then starts the next run itself
+# (workflow_dispatch), so there is always one run pinging. The hourly schedule only restarts the
+# chain if it ever stops. Free for public repos (Actions minutes are unlimited there).
+#
+# For extra safety also add a cron-job.org job (see README "Keeping it awake").
 # To ping a different address, set a repository variable KEEPALIVE_URL
 # (Settings > Secrets and variables > Actions > Variables).
 name: Keep server awake
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '7 * * * *'
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  actions: write   # only to start the next run of this same workflow
 
+# One pinging run at a time. A run that starts while another is pinging waits (it doesn't cancel it).
 concurrency:
   group: keep-alive
   cancel-in-progress: false
@@ -25,17 +30,29 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 355
+    env:
+      URL: ${{ vars.KEEPALIVE_URL || 'https://squadsync-api-hx9f.onrender.com/api/ping' }}
+      LOOP_MINUTES: '345'
+      EVERY_SECONDS: '240'
     steps:
-      - name: Ping the API
-        env:
-          URL: ${{ vars.KEEPALIVE_URL || 'https://squadsync-api-hx9f.onrender.com/api/ping' }}
+      - name: Ping the API every few minutes
         run: |
-          # A sleeping server can take ~30s to answer, so allow up to 90s and retry a few times.
-          for i in 1 2 3; do
+          end=$(( $(date +%s) + LOOP_MINUTES * 60 ))
+          fails=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            # A sleeping server can take ~60s to answer, so allow up to 90s.
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$URL" || true)
-            echo "attempt $i: HTTP $code"
-            if [ "$code" = "200" ]; then exit 0; fi
-            sleep 10
+            echo "$(date -u +%H:%M:%S) HTTP $code"
+            if [ "$code" = "200" ]; then fails=0; else fails=$((fails + 1)); fi
+            if [ "$fails" -ge 3 ]; then echo "::warning::Server did not answer 200 at $URL ($fails times in a row)"; fi
+            # Retry sooner after a failure.
+            if [ "$code" = "200" ]; then sleep "$EVERY_SECONDS"; else sleep 20; fi
           done
-          echo "::warning::Server did not answer 200 at $URL"
+
+      - name: Start the next run
+        # Not after you press Cancel, so you can stop the chain from the Actions tab.
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run keep-alive.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

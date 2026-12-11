@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { isChunkError, reloadForNewVersion } from '@/lib/staleReload';
 
 interface Props { children: ReactNode; resetKey?: string; fullScreen?: boolean }
 interface State { error: Error | null }
@@ -14,6 +15,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[SquadSync] page crashed:', error, info.componentStack);
+    // Old version still open after a deploy: reload once by itself instead of showing the card.
+    if (isChunkError(error.message)) reloadForNewVersion();
   }
 
   componentDidUpdate(prev: Props) {
@@ -22,7 +25,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.error) return this.props.children;
-    const chunkError = /Loading chunk|dynamically imported module|Failed to fetch/i.test(this.state.error.message);
+    const chunkError = isChunkError(this.state.error.message);
     return (
       <div className={this.props.fullScreen ? 'grid min-h-screen place-items-center p-4' : 'py-10'}>
         <div className="glass mx-auto max-w-md p-6 text-center">
