@@ -6,7 +6,7 @@ import { telegramApi } from '../notifications/telegram.js';
 /**
  * Tell the captain when Meta unlocks the WhatsApp account (error 131031 "Business account locked").
  *
- * Every 6 hours, until it works once, we send Meta's hello_world template to the captain's own WhatsApp number.
+ * Every 15 minutes (WHATSAPP_WATCH_MIN), until it works once, we send Meta's hello_world template to the captain's own WhatsApp number.
  * While the account is locked Meta rejects it (failed messages are not charged) and nothing arrives. The first one
  * Meta reports as delivered IS the notification on WhatsApp; we then also say so on Telegram and stop checking.
  * Delivery is reported later in a status webhook (routes/whatsapp.ts calls onWhatsAppStatus).
@@ -14,7 +14,8 @@ import { telegramApi } from '../notifications/telegram.js';
 
 const UNLOCKED = 'whatsapp-unlocked';
 const PROBE = 'whatsapp-probe';
-const EVERY_MS = 6 * 3600_000;
+/** How often to check, in minutes (WHATSAPP_WATCH_MIN on Render; default 15, at least 5). */
+export const watchEveryMs = () => Math.max(5, Number(process.env.WHATSAPP_WATCH_MIN) || 15) * 60_000;
 
 type Status = { id?: string; status?: string; errors?: { code?: number }[] };
 
@@ -41,7 +42,7 @@ export async function onWhatsAppStatus(st: Status) {
   const probe = await AppFlag.findOne({ key: PROBE }).lean();
   if ((probe?.value as { wamid?: string } | null)?.wamid !== st.id) return;
   if (st.status === 'failed') {
-    console.log(`[whatsapp-watch] still locked (${st.errors?.[0]?.code ?? 'unknown error'}); next check in 6 hours`);
+    console.log(`[whatsapp-watch] still locked (${st.errors?.[0]?.code ?? 'unknown error'}); next check in ${watchEveryMs() / 60_000} min`);
     return;
   }
   const first = await AppFlag.updateOne({ key: UNLOCKED }, { $setOnInsert: { value: { at: new Date() } } }, { upsert: true });
@@ -57,12 +58,12 @@ export async function onWhatsAppStatus(st: Status) {
   }
 }
 
-/** Check 2 minutes after start, then every 6 hours, until WhatsApp has worked once. */
+/** Check 2 minutes after start, then every 15 minutes, until WhatsApp has worked once. */
 export function startWhatsAppWatch() {
   if (!config.whatsapp.token || !config.whatsapp.phoneNumberId) return () => undefined;
   const run = () => void probeWhatsApp().catch((e) => console.warn('[whatsapp-watch] check failed:', (e as Error).message));
   const first = setTimeout(run, 2 * 60_000);
-  const timer = setInterval(run, EVERY_MS);
+  const timer = setInterval(run, watchEveryMs());
   first.unref?.();
   timer.unref?.();
   return () => { clearTimeout(first); clearInterval(timer); };
