@@ -72,9 +72,12 @@ export function whatsappRouter(getQueue: () => QueueLike) {
   r.post('/webhook', ah(async (req: Request, res) => {
     if (!signedByMeta((req as unknown as { rawBody?: Buffer }).rawBody, req.get('x-hub-signature-256'))) return res.sendStatus(401);
     res.sendStatus(200); // ack fast so Meta does not resend
-    if (!config.whatsapp.token || !config.whatsapp.phoneNumberId) return;
+    if (!config.whatsapp.token || !config.whatsapp.phoneNumberId) { console.warn('[whatsapp] webhook received but WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID are not set'); return; }
 
-    for (const m of waMessagesOf(req.body)) {
+    const incoming = waMessagesOf(req.body);
+    // One line per delivery, so Render's logs show whether Meta is reaching us.
+    if (incoming.length) console.log(`[whatsapp] webhook: ${incoming.map((x) => `${x.type} from …${x.from.slice(-4)}`).join(', ')}`);
+    for (const m of incoming) {
       if (!firstTime(`wa:${m.id}`)) continue;
       const to = m.from;
       const text = (body: string) => graph({
