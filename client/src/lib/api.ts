@@ -1,4 +1,4 @@
-import type { BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User } from './types';
+import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User } from './types';
 
 /** Empty in production: Vercel rewrites /api/* to the Render backend so the auth cookie stays first-party. */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -114,6 +114,10 @@ export const api = {
   readScorecard: (id: string, image: string) => readScorecard(id, image),
   /** image: a data: URL of a schedule screenshot. Returns what it says; nothing is created. */
   readSchedule: (image: string, onWait?: (seconds: number) => void) => readSchedule(image, onWait),
+  botDrafts: () => request<{ drafts: BotDraft[] }>('GET', '/matches/bot-drafts'),
+  botDraft: (id: string) => request<{ draft: BotDraft }>('GET', `/matches/bot-drafts/${id}`),
+  dismissBotDraft: (id: string) => request<{ ok: true }>('POST', `/matches/bot-drafts/${id}/dismiss`),
+  finishBotDraftInApp: (id: string) => request<{ ok: true }>('POST', `/matches/bot-drafts/${id}/finished-in-app`),
   saveAttendance: (id: string, entries: { userId: string; joined: boolean }[]) => request('PUT', `/matches/${id}/attendance`, { entries }),
   saveStats: (id: string, entries: { userId: string; kills: number; damage: number; survivalMin: number; assists: number }[], placement?: number | null, guests?: GuestStat[]) =>
     request<{ ok: true; mvpUserId: string | null }>('PUT', `/matches/${id}/stats`, { entries, placement, guests }),

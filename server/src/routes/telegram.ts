@@ -12,6 +12,7 @@ import { ChallengeRun } from '../models/index.js';
 import type { QueueLike } from '../scheduler/queue.js';
 import { firstTime, handleSchedulePhoto, handleUndo, userByTelegram } from '../lib/botSchedule.js';
 import { helpText, parseCommand, runCommand } from '../lib/botCommands.js';
+import { setDraftMessage, wizardAction, wizardText, type Screen } from '../lib/scheduleWizard.js';
 
 /**
  * Telegram webhook. Set it once with:
@@ -54,24 +55,76 @@ async function tgDownload(fileId: string, mime: string): Promise<string> {
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
 
-/** Schedule photo from the captain: add its matches (see lib/botSchedule.ts). */
+/** Telegram call with one retry: Render's network sometimes drops the first request ("fetch failed"). */
+async function tg(method: string, body: unknown) {
+  try {
+    return await telegramApi(method, body);
+  } catch (e) {
+    const msg = (e as Error).message ?? '';
+    const flood = /retry after|Too Many Requests/i.test(msg);
+    if (!/fetch failed|timeout|aborted|ECONNRESET|ETIMEDOUT|socket/i.test(msg) && !flood) throw e;
+    await new Promise((r) => setTimeout(r, flood ? 3000 : 1500));
+    return telegramApi(method, body);
+  }
+}
+
+/** A wizard screen as a Telegram inline keyboard. */
+export function tgKeyboard(screen: Screen) {
+  return {
+    inline_keyboard: screen.buttons.map((row) => row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: b.label, callback_data: b.data! }))),
+  };
+}
+
+/** Send a wizard screen; returns the Telegram message id. */
+async function sendScreen(chatId: number | string, screen: Screen, replyTo?: number): Promise<number | null> {
+  const res = (await tg('sendMessage', {
+    chat_id: chatId, text: screen.text.slice(0, 4000), disable_web_page_preview: true,
+    ...(replyTo ? { reply_to_message_id: replyTo, allow_sending_without_reply: true } : {}),
+    reply_markup: tgKeyboard(screen),
+  }).catch((e) => { console.error('[telegram] reply failed:', (e as Error).message); return null; })) as { result?: { message_id?: number } } | null;
+  return res?.result?.message_id ?? null;
+}
+
+/** Take the buttons off an older wizard message so only the newest one can be tapped. */
+const clearButtons = (chatId: number | string, messageId: number | null) => messageId
+  ? tg('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => {})
+  : Promise.resolve();
+
+/** Schedule photo from the captain: read it and start the details + squad steps (lib/scheduleWizard.ts). */
 async function onSchedulePhoto(msg: TgMessage, image: { fileId: string; mime: string }) {
   if (!firstTime(`tg:${msg.chat.id}:${msg.message_id}`)) return;
   const chatId = msg.chat.id;
   const user = await userByTelegram(msg.from?.id ?? chatId);
-  const send = (text: string, extra: object = {}) => telegramApi('sendMessage', {
-    chat_id: chatId, text, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true, ...extra,
-  }).catch((e) => console.error('[telegram] reply failed:', (e as Error).message));
   await handleSchedulePhoto({
     queue: getQueue(),
     user,
     channel: 'telegram',
+    chatId: String(chatId),
     getImage: () => tgDownload(image.fileId, image.mime),
     reply: {
-      text: (body) => send(body),
-      withUndo: (body, batchId) => send(body, { reply_markup: { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `undo:${batchId}` }]] } }),
+      text: (body) => tg('sendMessage', {
+        chat_id: chatId, text: body, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true,
+      }).catch((e) => console.error('[telegram] reply failed:', (e as Error).message)),
+      screen: async (screen, draftId) => setDraftMessage(draftId, await sendScreen(chatId, screen, msg.message_id)),
     },
   });
+}
+
+/** A tap on a wizard button: update the same message in place. */
+async function onWizardButton(cb: { id: string; from?: { id?: number }; message?: { message_id?: number; chat: { id: number } } }, draftId: string, action: string, arg?: string) {
+  const who = await userByTelegram(cb.from?.id ?? cb.message?.chat?.id ?? '');
+  const { screen, toast } = await wizardAction(getQueue(), who, draftId, action, arg)
+    .catch((e) => ({ screen: undefined, toast: `⚠️ ${(e as Error).message}`.slice(0, 190) }));
+  await tg('answerCallbackQuery', { callback_query_id: cb.id, ...(toast ? { text: toast.slice(0, 190) } : {}) }).catch(() => {});
+  if (!screen || !cb.message?.message_id) return;
+  await tg('editMessageText', {
+    chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: screen.text.slice(0, 4000),
+    disable_web_page_preview: true, reply_markup: tgKeyboard(screen),
+  }).catch((e) => {
+    // "message is not modified" is harmless (same screen tapped twice).
+    if (!/not modified/i.test((e as Error).message)) console.error('[telegram] could not update the schedule message:', (e as Error).message);
+  });
+  await setDraftMessage(draftId, cb.message.message_id);
 }
 
 /**
@@ -98,6 +151,9 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
   const cb = req.body?.callback_query;
   if (cb) {
     res.sendStatus(200);
+    // Schedule photo steps: details, squad, confirm.
+    const wz = String(cb.data ?? '').match(/^w:([a-f0-9]{24}):(\w+)(?::(\d+))?$/);
+    if (wz) { await onWizardButton(cb, wz[1], wz[2], wz[3]); return; }
     // Undo under a "matches added from your photo" reply.
     const undo = String(cb.data ?? '').match(/^undo:([0-9a-f-]{36})$/);
     if (undo) {
@@ -190,10 +246,18 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
     if (!cmd && !isPrivate) return; // don't answer every message in a group
     if (!firstTime(`tg:${chatId}:${msg.message_id}`)) return;
     const who = await userByTelegram(msg.from?.id ?? chatId);
+    // Typed answer for a schedule photo (date, name or slot).
+    const wiz = await wizardText(who, String(chatId), text).catch(() => null);
+    if (wiz) {
+      await clearButtons(chatId, wiz.messageId);
+      const id = await sendScreen(chatId, wiz.toast ? { ...wiz.screen, text: `⚠️ ${wiz.toast}\n\n${wiz.screen.text}` } : wiz.screen, msg.message_id);
+      await setDraftMessage(wiz.draftId, id);
+      return;
+    }
     const reply = cmd
       ? await runCommand(getQueue(), who, cmd, 'telegram').catch((e) => `⚠️ ${(e as Error).message}`)
       : helpText(who);
-    await telegramApi('sendMessage', { chat_id: chatId, text: reply, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true }).catch(() => {});
+    await tg('sendMessage', { chat_id: chatId, text: reply, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true }).catch(() => {});
   }
 }));
 

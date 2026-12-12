@@ -26,6 +26,7 @@ import { WHATSAPP_ENABLED } from '@/lib/features';
 import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
 import { DailyTip } from '@/components/DailyTip';
 import { ChallengeHomeCard } from '@/components/Challenges';
+import { BotDraftsCard } from '@/components/BotDraftsCard';
 
 export default function Dashboard() {
   const { isCaptain } = useAuth();
@@ -110,6 +111,7 @@ function CaptainDashboard() {
       } />
       <motion.div variants={list} initial="initial" animate="animate" className="space-y-6">
         <DailyTip />
+        <BotDraftsCard />
         {requests.length > 0 && (
           <motion.div variants={item}>
             <Link to="/team" className="group flex items-center justify-between gap-3 rounded-xl bg-ember-500/10 p-3 text-sm ring-1 ring-ember-400/30 hover:bg-ember-500/15">
