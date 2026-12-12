@@ -9,12 +9,13 @@ import {
 } from '../models/index.js';
 import { badRequest, locked, notFound } from '../lib/errors.js';
 import { serializeMatch, type LogSummary } from '../lib/serialize.js';
-import { randomUUID } from 'node:crypto';
 import { markJoining } from '../lib/availability.js';
 import { enqueueImmediate, removeMatchJob, scheduleResults, sendResultsNow, upsertMatchJob, type QueueLike } from '../scheduler/queue.js';
 import { readScorecardWithPlacement, scorecardReaderReady } from '../lib/scorecard.js';
 import { getScorecardJob, startScorecardJob } from '../lib/scorecardJobs.js';
 import { readSchedule } from '../lib/schedule.js';
+import { createMatchBatch } from '../lib/scheduleImport.js';
+import { shareSlot as shareSlotFor } from '../lib/roomUpdate.js';
 import { saveScorecardStats } from '../lib/matchStats.js';
 import { matchPlayer, scoreMvp } from '../lib/mvp.js';
 import { deleteMatchData } from '../lib/deleteMatches.js';
@@ -114,27 +115,7 @@ export function matchesRouter(getQueue: () => QueueLike) {
     });
   }
 
-  /** Copy `match`'s slot to the other unfinished matches from the same bulk add and scrim night. Returns their ids. */
-  async function shareSlot(match: MatchDoc): Promise<string[]> {
-    if (!match.batchId) return [];
-    const slot = match.slot ?? '';
-    const siblings = await Match.find({ teamId: match.teamId, batchId: match.batchId, _id: { $ne: match._id } })
-      .select('batchId startAt status slot roomId notifiedAt').lean();
-    const targets = batchSlotTargets(
-      { id: String(match._id), batchId: match.batchId, startAt: match.startAt, status: match.status, slot },
-      siblings.map((m) => ({ id: String(m._id), batchId: m.batchId, startAt: m.startAt, status: m.status ?? 'scheduled', slot: m.slot })),
-      slot,
-      config.displayTimeZone,
-    );
-    if (!targets.length) return [];
-    const ids = targets.map((t) => t.id);
-    await Match.updateMany({ _id: { $in: ids } }, { $set: { slot } });
-    // A squad that already got its room details hears about the new slot; the rest get it in their normal alert.
-    const told = siblings.filter((m) => ids.includes(String(m._id)) && m.roomId && m.notifiedAt);
-    await Promise.all(told.map((m) => enqueueImmediate(getQueue(), { matchId: String(m._id), trigger: 'room' })
-      .catch((e) => console.error('[room] could not queue slot update alert:', (e as Error).message))));
-    return ids;
-  }
+  const shareSlot = (match: MatchDoc) => shareSlotFor(getQueue(), match);
 
   /** The other matches added in the same bulk add on the same night (for "slot applies to N matches"). */
   r.get('/:id/batch', requireCaptain, ah(async (req, res) => {
@@ -280,16 +261,7 @@ export function matchesRouter(getQueue: () => QueueLike) {
     if (past >= 0) throw badRequest(`Match ${past + 1} (${items[past].title}) is in the past`);
     const times = items.map((m) => m.startAt.getTime());
     if (new Set(times).size !== times.length) throw badRequest('Two matches have the same start time');
-    const team = await Team.findById(teamIdOf(req));
-    const batchId = randomUUID();
-    const docs = await Match.insertMany(items.map((m) => ({
-      ...m,
-      drop: m.drop || (m.map !== MAP_TBD ? team?.drops.get(m.map) : '') || '',
-      teamId: teamIdOf(req),
-      batchId,
-    })));
-    const created = await Match.find({ _id: { $in: docs.map((d) => d._id) } }).sort({ startAt: 1 });
-    await Promise.all(created.map((m) => upsertMatchJob(getQueue(), { id: String(m._id), ...m.toObject() })));
+    const { created, batchId } = await createMatchBatch(getQueue(), teamIdOf(req), items);
     res.status(201).json({ matches: await view(created, String(req.user!._id)), batchId });
   }));
 

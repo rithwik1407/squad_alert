@@ -9,6 +9,9 @@ import { respondToInvite } from '../lib/invites.js';
 import { answerChallenge, begunText, doneKeyboard, doneText } from '../lib/challenges.js';
 import { challengeByKey } from '../lib/challengeCatalog.js';
 import { ChallengeRun } from '../models/index.js';
+import type { QueueLike } from '../scheduler/queue.js';
+import { firstTime, handleSchedulePhoto, handleUndo, userByTelegram } from '../lib/botSchedule.js';
+import { helpText, parseCommand, runCommand } from '../lib/botCommands.js';
 
 /**
  * Telegram webhook. Set it once with:
@@ -16,6 +19,60 @@ import { ChallengeRun } from '../models/index.js';
  * A user taps the deep link from Settings, Telegram sends "/start <token>", and we store their chat id.
  */
 export const telegramRouter = Router();
+
+let getQueue: () => QueueLike = () => { throw new Error('Alert queue is not ready yet'); };
+/** The router, with the alert queue it needs for matches added from schedule photos. */
+export function telegramRouterWith(queue: () => QueueLike) {
+  getQueue = queue;
+  return telegramRouter;
+}
+
+type TgPhoto = { file_id: string; file_size?: number; width?: number };
+type TgMessage = {
+  message_id: number; chat: { id: number }; from?: { id: number };
+  photo?: TgPhoto[]; document?: { file_id: string; mime_type?: string; file_size?: number };
+};
+
+/** The schedule image in a message: a photo (largest size) or an image sent as a file. */
+export function tgImageOf(msg: TgMessage | undefined): { fileId: string; mime: string } | null {
+  if (!msg) return null;
+  if (msg.photo?.length) return { fileId: msg.photo[msg.photo.length - 1].file_id, mime: 'image/jpeg' };
+  const d = msg.document;
+  if (d && /^image\/(jpeg|png|webp)$/.test(d.mime_type ?? '')) return { fileId: d.file_id, mime: d.mime_type! };
+  return null;
+}
+
+/** Download a Telegram file as a data URL. */
+async function tgDownload(fileId: string, mime: string): Promise<string> {
+  const info = (await telegramApi('getFile', { file_id: fileId })) as { result?: { file_path?: string } };
+  const path = info.result?.file_path;
+  if (!path) throw new Error('Telegram did not give the photo. Send it again.');
+  const res = await fetch(`https://api.telegram.org/file/bot${config.telegram.botToken}/${path}`, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Could not download the photo (${res.status})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > 6_000_000) throw new Error('That photo is too big. Send a screenshot instead.');
+  return `data:${mime};base64,${buf.toString('base64')}`;
+}
+
+/** Schedule photo from the captain: add its matches (see lib/botSchedule.ts). */
+async function onSchedulePhoto(msg: TgMessage, image: { fileId: string; mime: string }) {
+  if (!firstTime(`tg:${msg.chat.id}:${msg.message_id}`)) return;
+  const chatId = msg.chat.id;
+  const user = await userByTelegram(msg.from?.id ?? chatId);
+  const send = (text: string, extra: object = {}) => telegramApi('sendMessage', {
+    chat_id: chatId, text, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true, ...extra,
+  }).catch((e) => console.error('[telegram] reply failed:', (e as Error).message));
+  await handleSchedulePhoto({
+    queue: getQueue(),
+    user,
+    channel: 'telegram',
+    getImage: () => tgDownload(image.fileId, image.mime),
+    reply: {
+      text: (body) => send(body),
+      withUndo: (body, batchId) => send(body, { reply_markup: { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `undo:${batchId}` }]] } }),
+    },
+  });
+}
 
 /**
  * Send the SquadSync alert sound so the player can set it as this chat's notification sound
@@ -41,6 +98,20 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
   const cb = req.body?.callback_query;
   if (cb) {
     res.sendStatus(200);
+    // Undo under a "matches added from your photo" reply.
+    const undo = String(cb.data ?? '').match(/^undo:([0-9a-f-]{36})$/);
+    if (undo) {
+      const who = await userByTelegram(cb.from?.id ?? cb.message?.chat?.id);
+      const text = await handleUndo(getQueue(), who, undo[1]);
+      await telegramApi('answerCallbackQuery', { callback_query_id: cb.id, text }).catch(() => {});
+      if (cb.message?.message_id) {
+        await telegramApi('editMessageText', {
+          chat_id: cb.message.chat.id, message_id: cb.message.message_id,
+          text: `${cb.message.text ?? ''}\n\n${text}`, reply_markup: { inline_keyboard: [] }, disable_web_page_preview: true,
+        }).catch(() => {});
+      }
+      return;
+    }
     // I'm in / I'm out under a classic-match invite.
     const ci = String(cb.data ?? '').match(/^ci:([a-f0-9]{24}):(in|out)$/);
     if (ci) {
@@ -88,6 +159,9 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
   res.sendStatus(200); // always ack fast so Telegram does not retry
 
   if (!chatId) return;
+  // A schedule photo (or image file) from the captain adds its matches.
+  const image = tgImageOf(msg);
+  if (image) { await onSchedulePhoto(msg, image); return; }
   // "/start <code>" from the deep link, "/start@Bot <code>", or the code pasted on its own.
   const m = text.trim().match(/^(?:\/start(?:@\w+)?\s+)?([a-f0-9]{32})$/i);
   if (m) {
@@ -104,10 +178,22 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
   } else if (/^\/sound(@\w+)?$/i.test(text.trim())) {
     await sendAlertSound(chatId);
   } else if (text.startsWith('/start')) {
+    const who = await userByTelegram(msg.from?.id ?? chatId);
     await telegramApi('sendMessage', {
       chat_id: chatId,
-      text: 'Hi! Open SquadSync → Settings → Link Telegram, then send me the code shown there to connect this chat.',
+      text: who ? helpText(who) : 'Hi! Open SquadSync → Settings → Link Telegram, then send me the code shown there to connect this chat.',
     }).catch(() => {});
+  } else if (text.trim()) {
+    // Chat commands: joining, in / out, matches, and for the captain the room ID (see lib/botCommands.ts).
+    const cmd = parseCommand(text);
+    const isPrivate = msg.chat?.type === 'private';
+    if (!cmd && !isPrivate) return; // don't answer every message in a group
+    if (!firstTime(`tg:${chatId}:${msg.message_id}`)) return;
+    const who = await userByTelegram(msg.from?.id ?? chatId);
+    const reply = cmd
+      ? await runCommand(getQueue(), who, cmd, 'telegram').catch((e) => `⚠️ ${(e as Error).message}`)
+      : helpText(who);
+    await telegramApi('sendMessage', { chat_id: chatId, text: reply, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true }).catch(() => {});
   }
 }));
 

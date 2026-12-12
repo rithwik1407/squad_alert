@@ -16,7 +16,7 @@ import { config } from '../config.js';
 
 interface GraphError { error?: { message?: string; code?: number; error_data?: { details?: string } } }
 
-async function graph(body: unknown) {
+export async function graph(body: unknown) {
   const { apiVersion, phoneNumberId, token } = config.whatsapp;
   const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
     method: 'POST',
@@ -78,11 +78,25 @@ export class WhatsAppProvider implements NotificationProvider {
       } else {
         await graph({ to, type: 'template', template: { name: 'hello_world', language: { code: templateLang } } });
         // Best effort: only delivered inside the 24h customer-service window.
-        await graph({ to, type: 'text', text: { preview_url: false, body: `🎮 *${p.title}*\n${p.body}` } }).catch(() => {});
+        await graph({ to, type: 'text', text: { preview_url: false, body: `🎮 *${p.title}*\n${p.body}${/^match-/.test(p.tag ?? '') ? '\n\nReply *joining* to tell the captain you\'re on the way.' : ''}` } }).catch(() => {});
       }
       return { ok: true };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }
   }
+}
+
+/** Download a photo someone sent to the WhatsApp number, as a data URL. */
+export async function downloadWhatsAppMedia(mediaId: string): Promise<string> {
+  const { apiVersion, token } = config.whatsapp;
+  const auth = { authorization: `Bearer ${token}` };
+  const metaRes = await fetch(`https://graph.facebook.com/${apiVersion}/${mediaId}`, { headers: auth, signal: AbortSignal.timeout(10_000) });
+  const meta = (await metaRes.json().catch(() => ({}))) as GraphError & { url?: string; mime_type?: string; file_size?: number };
+  if (!metaRes.ok || !meta.url) throw new Error(`WhatsApp did not give the photo${meta.error?.message ? ` (${meta.error.message})` : ''}`);
+  if ((meta.file_size ?? 0) > 6_000_000) throw new Error('That photo is too big. Send a screenshot instead.');
+  const res = await fetch(meta.url, { headers: auth, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Could not download the photo (${res.status})`);
+  const mime = (meta.mime_type ?? 'image/jpeg').split(';')[0].trim();
+  return `data:${mime};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
 }
