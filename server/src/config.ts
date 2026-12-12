@@ -61,6 +61,22 @@ export const config = {
     botUsername: process.env.TELEGRAM_BOT_USERNAME ?? '',
     webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET ?? '',
   },
+  /**
+   * WhatsApp through Twilio (used instead of Meta's Cloud API when TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are set).
+   * Built for Twilio's free WhatsApp test number: each player sends "join <code>" to it (again when the link runs out).
+   */
+  twilio: {
+    accountSid: process.env.TWILIO_ACCOUNT_SID ?? '',
+    authToken: process.env.TWILIO_AUTH_TOKEN ?? '',
+    /** Sender: the test number Twilio shows, e.g. "whatsapp:+17372508034" (new "Try out WhatsApp") or "whatsapp:+14155238886" (legacy Sandbox). */
+    from: process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886',
+    /** Content SID of the Sandbox "Appointment Reminders" template: "Your appointment is coming up on {{1}} at {{2}}". */
+    alertContentSid: process.env.TWILIO_ALERT_CONTENT_SID || 'HXb5b62575e6e4ff6129ad7c8efe1f983e',
+    /** The Sandbox join message, e.g. "join happy-tiger": shown to players whose 3 days ran out. */
+    joinCode: process.env.TWILIO_SANDBOX_JOIN ?? '',
+    /** Public base URL of this API for Twilio's signature check and status callbacks (e.g. https://squadsync-api-hx9f.onrender.com). */
+    publicUrl: (process.env.PUBLIC_API_URL ?? process.env.RENDER_EXTERNAL_URL ?? '').replace(/\/$/, ''),
+  },
   whatsapp: {
     /** WhatsApp alerts are parked: nothing is sent and the Settings option is hidden unless WHATSAPP_ENABLED=true. */
     enabled: process.env.WHATSAPP_ENABLED === 'true',

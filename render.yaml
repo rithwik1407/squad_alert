@@ -44,6 +44,13 @@ services:
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
       # Incoming WhatsApp messages: any word you choose, typed again in Meta > WhatsApp > Configuration > Webhook.
+      # WhatsApp through the Twilio Sandbox (instead of Meta): Account SID, Auth Token and the "join …" words.
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_SANDBOX_JOIN
+        sync: false
       - key: WHATSAPP_VERIFY_TOKEN
         sync: false
       # Meta app secret (App settings > Basic). Refuses webhook calls that Meta didn't sign.

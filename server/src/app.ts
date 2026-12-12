@@ -12,6 +12,7 @@ import { meRouter } from './routes/me.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { telegramRouterWith } from './routes/telegram.js';
 import { whatsappRouter } from './routes/whatsapp.js';
+import { twilioRouter } from './routes/twilio.js';
 import { chatRouter } from './routes/chat.js';
 import { scrimsRouter } from './routes/scrims.js';
 import { cronRouter } from './routes/cron.js';
@@ -50,8 +51,12 @@ export function createApp(getQueue: () => QueueLike) {
       telegramBot: config.telegram.botUsername || null,
       pushServerReady: Boolean(config.firebase.projectId && config.firebase.privateKey),
       whatsappEnabled: config.whatsapp.enabled,
-      whatsappReady: Boolean(config.whatsapp.enabled && config.whatsapp.token && config.whatsapp.phoneNumberId),
+      whatsappReady: Boolean((config.whatsapp.enabled && config.whatsapp.token && config.whatsapp.phoneNumberId) || (config.twilio.accountSid && config.twilio.authToken)),
       timeZone: config.displayTimeZone,
+      // Twilio WhatsApp Sandbox: players must send this message to this number (again every 3 days).
+      whatsappJoin: config.twilio.accountSid && config.twilio.joinCode
+        ? { number: config.twilio.from.replace(/^whatsapp:/, ''), text: config.twilio.joinCode }
+        : null,
     });
   });
 
@@ -65,6 +70,8 @@ export function createApp(getQueue: () => QueueLike) {
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/inbox', inboxRouter);
   app.use('/api/telegram', telegramRouterWith(getQueue));
+  // Twilio sends form posts; its routes are mounted before the Meta webhook router.
+  app.use('/api/whatsapp/twilio', express.urlencoded({ extended: false, limit: '200kb' }), twilioRouter(getQueue));
   app.use('/api/whatsapp', whatsappRouter(getQueue));
   app.use('/api/chat', chatRouter);
   app.use('/api/scrims', scrimsRouter);

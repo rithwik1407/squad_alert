@@ -69,7 +69,7 @@ async function send<T>(method: string, path: string, body?: unknown, timeoutMs?:
 type Session = { user: User; team: Team | null };
 
 export const api = {
-  config: () => request<{ telegramBot: string | null; pushServerReady: boolean; whatsappReady?: boolean; timeZone: string }>('GET', '/config'),
+  config: () => request<{ telegramBot: string | null; pushServerReady: boolean; whatsappReady?: boolean; whatsappJoin?: { number: string; text: string } | null; timeZone: string }>('GET', '/config'),
 
   me: () => request<Session>('GET', '/auth/me'),
   login: (b: { email: string; password: string }) => request<Session>('POST', '/auth/login', b),
