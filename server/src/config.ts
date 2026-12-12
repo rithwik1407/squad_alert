@@ -1,3 +1,5 @@
+// Must run before any request is made (prefers IPv4 for outgoing HTTPS).
+import './lib/network.js';
 import dotenv from 'dotenv';
 
 // Local dev: a package-level .env wins, then the repo-root .env.

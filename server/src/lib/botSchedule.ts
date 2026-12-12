@@ -2,6 +2,7 @@ import { User } from '../models/index.js';
 import type { QueueLike } from '../scheduler/queue.js';
 import { NotScheduleError, readSchedule } from './schedule.js';
 import { undoBatch } from './scheduleImport.js';
+import { networkReason } from './network.js';
 import { startDraft, type Screen } from './scheduleWizard.js';
 
 /**
@@ -72,10 +73,10 @@ export async function handleSchedulePhoto(opts: {
     console.log(`[bot] ${opts.channel}: ${user!.ign ?? 'captain'} sent "${schedule.name}" (${schedule.matches.length} matches), waiting for details`);
   } catch (e) {
     const err = e as Error;
-    console.warn(`[bot] ${opts.channel} schedule photo failed:`, err.message);
+    console.warn(`[bot] ${opts.channel} schedule photo failed:`, networkReason(err));
     await reply.text(err instanceof NotScheduleError
       ? "🤔 That doesn't look like a match schedule. Send the scrim or tournament schedule that shows each match's IDP time."
-      : `⚠️ Couldn't read that photo: ${err.message}\nTry again, or add the matches in the app.`).catch(() => {});
+      : `⚠️ Couldn't read that photo: ${networkReason(err)}\nSend it again, or add the matches in the app.`).catch(() => {});
   } finally {
     busy.delete(teamId);
   }
