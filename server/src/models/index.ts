@@ -18,3 +18,4 @@ export * from './AiTurn.js';
 export * from './InboxItem.js';
 export * from './ChallengeRun.js';
 export * from './ScheduleDraft.js';
+export * from './AppFlag.js';

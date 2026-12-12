@@ -21,7 +21,7 @@ describe('fetchRetry', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(netErr()));
     const p = fetchRetry('https://api.telegram.org/x').catch((e) => e as Error);
     await vi.advanceTimersByTimeAsync(5000);
-    expect((await p).message).toBe('Could not reach api.telegram.org: fetch failed (ECONNRESET)');
+    expect(((await p) as Error).message).toBe('Could not reach api.telegram.org: fetch failed (ECONNRESET)');
   });
 
   it('does not retry an HTTP error answer', async () => {

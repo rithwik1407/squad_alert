@@ -10,6 +10,7 @@ import { runStartupMigrations } from './lib/deleteMatches.js';
 import { ensureTelegramWebhook } from './lib/telegramWebhook.js';
 import { startInviteSweep } from './lib/invites.js';
 import { startChallengeSweep } from './lib/challenges.js';
+import { startWhatsAppWatch } from './lib/whatsappWatch.js';
 
 /** Keep retrying instead of crashing, so /api/health stays up and shows db: "down" with the reason in the logs. */
 async function connectWithRetry() {
@@ -44,6 +45,8 @@ async function main() {
   const stopInviteSweep = startInviteSweep();
   // After a challenge match: ask the squad "Did the match begin?" and close old unanswered checks.
   const stopChallengeSweep = startChallengeSweep();
+  // Until Meta unlocks WhatsApp: a test message to the captain every 6 hours; the first that arrives says it's back.
+  const stopWhatsAppWatch = startWhatsAppWatch();
 
   if (process.env.SEED_TEAM_RARE === 'true') {
     try {
@@ -69,6 +72,7 @@ async function main() {
     stopSummary?.();
     stopInviteSweep();
     stopChallengeSweep();
+    stopWhatsAppWatch();
     await worker?.close();
     await closeQueue();
     process.exit(0);

@@ -108,3 +108,12 @@ describe('tgImageOf', () => {
     expect(tgImageOf({ message_id: 1, chat: { id: 1 }, document: { file_id: 'f', mime_type: 'video/mp4' } })).toBeNull();
   });
 });
+
+describe('WhatsApp unlock watch', () => {
+  it('only reacts to the delivery report of its own check', async () => {
+    const { onWhatsAppStatus } = await import('../src/lib/whatsappWatch.js');
+    // No id or an unrelated status: returns before touching the database.
+    await expect(onWhatsAppStatus({ status: 'sent' })).resolves.toBeUndefined();
+    await expect(onWhatsAppStatus({ id: 'x', status: 'sent' })).resolves.toBeUndefined();
+  });
+});
