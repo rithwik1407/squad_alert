@@ -164,7 +164,9 @@ export function whatsappRouter(getQueue: () => QueueLike) {
         const wiz = await wizardText(who, to, said).catch(() => null);
         if (wiz) { await sendScreen(wiz.toast ? { ...wiz.screen, text: `⚠️ ${wiz.toast}\n\n${wiz.screen.text}` } : wiz.screen); continue; }
         const cmd = parseCommand(said);
-        await text(cmd ? await runCommand(getQueue(), who, cmd, 'whatsapp').catch((e) => `⚠️ ${(e as Error).message}`) : helpText(who));
+        // Room ID is a captain action; joining, in / out and matches are the player's (one number can be both).
+        const actor = cmd && cmd.kind !== 'room' && cmd.kind !== 'help' ? await userByWhatsApp(to, 'player') : who;
+        await text(cmd ? await runCommand(getQueue(), actor, cmd, 'whatsapp').catch((e) => `⚠️ ${(e as Error).message}`) : helpText(who));
         continue;
       }
       const user = await userByWhatsApp(to);

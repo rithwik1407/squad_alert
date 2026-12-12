@@ -172,7 +172,7 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
     // I'm in / I'm out under a classic-match invite.
     const ci = String(cb.data ?? '').match(/^ci:([a-f0-9]{24}):(in|out)$/);
     if (ci) {
-      const who = await User.findOne({ telegramChatId: String(cb.from?.id ?? cb.message?.chat?.id) }).lean();
+      const who = await userByTelegram(cb.from?.id ?? cb.message?.chat?.id ?? '', 'player');
       const invite = who ? await respondToInvite(ci[1], String(who._id), ci[2] as 'in' | 'out', 'telegram') : null;
       const answer = !who ? 'This Telegram is not linked to SquadSync. Link it in Settings.'
         : !invite ? 'That invite has expired or was not for you.'
@@ -200,7 +200,7 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
       return;
     }
     const m = String(cb.data ?? '').match(/^join:([a-f0-9]{24})$/);
-    const user = m ? await User.findOne({ telegramChatId: String(cb.from?.id ?? cb.message?.chat?.id) }) : null;
+    const user = m ? await userByTelegram(cb.from?.id ?? cb.message?.chat?.id ?? '', 'player') : null;
     let text = 'Could not record that. Open SquadSync instead.';
     if (m && user && (await markJoining(m[1], String(user._id), 'telegram'))) {
       const match = await Match.findById(m[1]).lean();
@@ -255,8 +255,10 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
       await setDraftMessage(wiz.draftId, id);
       return;
     }
+    // Room ID is a captain action; joining, in / out and matches are the player's.
+    const actor = cmd && cmd.kind !== 'room' && cmd.kind !== 'help' ? await userByTelegram(msg.from?.id ?? chatId, 'player') : who;
     const reply = cmd
-      ? await runCommand(getQueue(), who, cmd, 'telegram').catch((e) => `⚠️ ${(e as Error).message}`)
+      ? await runCommand(getQueue(), actor, cmd, 'telegram').catch((e) => `⚠️ ${(e as Error).message}`)
       : helpText(who);
     await tg('sendMessage', { chat_id: chatId, text: reply, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true }).catch(() => {});
   }
@@ -272,7 +274,7 @@ async function handleChallengeButton(cb: Callback, step: 'begun' | 'done', runId
         reply_markup: keyboard ?? { inline_keyboard: [] },
       }).catch(() => {})
     : Promise.resolve();
-  const who = await User.findOne({ telegramChatId: String(cb.from?.id ?? cb.message?.chat?.id) }).lean();
+  const who = await userByTelegram(cb.from?.id ?? cb.message?.chat?.id ?? '', 'player');
   if (!who) return reply('This Telegram is not linked to SquadSync. Link it in Settings.');
   const run = await answerChallenge(runId, String(who._id), step, yes);
   const c = challengeByKey((run ?? (await ChallengeRun.findById(runId).lean()))?.challengeKey);

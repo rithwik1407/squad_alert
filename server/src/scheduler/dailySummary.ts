@@ -146,9 +146,13 @@ export const mongoDailySummaryRepo: DailySummaryRepo = {
     const users = await User.find({ $or: [{ _id: { $in: ids } }, { teamId: oid(teamId) }], status: 'active' })
       .select({ ign: 1, telegramChatId: 1, notifyPrefs: 1 })
       .lean();
-    return users.map((u) => ({
-      id: String(u._id), ign: u.ign, chatId: u.telegramChatId ?? null, telegramOn: u.notifyPrefs?.telegram !== false,
-    }));
+    // Two accounts linked to one Telegram (the admin who also plays) get the summary once.
+    const seenChats = new Set<string>();
+    return users.map((u) => {
+      const chat = u.telegramChatId && !seenChats.has(u.telegramChatId) ? u.telegramChatId : null;
+      if (chat) seenChats.add(chat);
+      return { id: String(u._id), ign: u.ign, chatId: chat, telegramOn: u.notifyPrefs?.telegram !== false };
+    });
   },
   async acquire(teamId, day, now, lockMs) {
     try {

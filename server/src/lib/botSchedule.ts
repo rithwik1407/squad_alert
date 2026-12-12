@@ -90,6 +90,21 @@ export async function handleUndo(queue: QueueLike, user: Sender, batchId: string
   return n ? `↩️ Removed ${n} match${n === 1 ? '' : 'es'} added from that photo.` : 'Nothing to undo: those matches are gone or their alerts already went out.';
 }
 
-/** Find the SquadSync user behind a chat. */
-export const userByTelegram = (chatId: string | number) => User.findOne({ telegramChatId: String(chatId) }).lean();
-export const userByWhatsApp = (from: string) => User.findOne({ whatsappNumber: from.replace(/\D/g, '') }).lean();
+/**
+ * Find the SquadSync user behind a chat. One phone can belong to two accounts (the admin who also plays, e.g. the
+ * admin account and Bittu share a WhatsApp number and Telegram). Then pick by what the message asks for:
+ * captain actions (schedule photos, room ID, undo) use the captain account, player actions (joining, in / out,
+ * challenge answers) use the player account.
+ */
+export type Prefer = 'captain' | 'player';
+
+export function pickAccount<T extends { role?: string | null }>(users: T[], prefer: Prefer): T | null {
+  if (users.length <= 1) return users[0] ?? null;
+  return users.find((u) => (prefer === 'captain' ? u.role === 'captain' : u.role !== 'captain')) ?? users[0];
+}
+
+export const userByTelegram = async (chatId: string | number, prefer: Prefer = 'captain') =>
+  pickAccount(await User.find({ telegramChatId: String(chatId) }).lean(), prefer);
+
+export const userByWhatsApp = async (from: string, prefer: Prefer = 'captain') =>
+  pickAccount(await User.find({ whatsappNumber: from.replace(/\D/g, '') }).lean(), prefer);
