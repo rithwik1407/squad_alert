@@ -269,6 +269,27 @@ export interface ParsedSchedule {
   matches: { number: number; time: string; startTime: string; map: MatchMap }[];
 }
 
+/** A schedule photo the admin sent to the Telegram bot or WhatsApp (server lib/scheduleWizard.ts). */
+export interface BotDraft {
+  id: string;
+  channel: 'telegram' | 'whatsapp';
+  name: string;
+  type: 'scrim' | 'tournament';
+  /** IST date, YYYY-MM-DD. */
+  date: string;
+  /** review / squad: still being filled in the chat; done: scheduled from the chat. */
+  step: 'review' | 'squad' | 'done' | 'cancelled' | 'app';
+  notifyOffsetMin: number;
+  slot: string;
+  matchCount: number;
+  createdCount: number;
+  squadPicked: boolean;
+  firstMatchId: string | null;
+  /** The schedule with the admin's chat changes applied, ready for the bulk form. */
+  schedule: ParsedSchedule;
+  createdAt: string;
+}
+
 /** Organizer contact card for one scrim / tournament series. */
 export interface ScrimSeries {
   id: string;

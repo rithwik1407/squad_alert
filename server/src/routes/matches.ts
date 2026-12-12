@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ah, parse } from '../middleware/handlers.js';
 import { requireAuth, requireCaptain } from '../middleware/auth.js';
 import {
-  Attendance, AVAILABILITY, Availability, MAP_TBD, MatchScreenshot, MATCH_MAPS, PICKABLE_MAPS, Match, MATCH_TYPES, NotificationLog, Squad, SQUAD_SIZE, Stats, Team, User,
+  Attendance, AVAILABILITY, ScheduleDraft, Availability, MAP_TBD, MatchScreenshot, MATCH_MAPS, PICKABLE_MAPS, Match, MATCH_TYPES, NotificationLog, Squad, SQUAD_SIZE, Stats, Team, User,
   type MatchDoc,
 } from '../models/index.js';
 import { badRequest, locked, notFound } from '../lib/errors.js';
@@ -15,6 +15,7 @@ import { readScorecardWithPlacement, scorecardReaderReady } from '../lib/scoreca
 import { getScorecardJob, startScorecardJob } from '../lib/scorecardJobs.js';
 import { readSchedule } from '../lib/schedule.js';
 import { createMatchBatch } from '../lib/scheduleImport.js';
+import { serializeDraft } from '../lib/scheduleWizard.js';
 import { shareSlot as shareSlotFor } from '../lib/roomUpdate.js';
 import { saveScorecardStats } from '../lib/matchStats.js';
 import { matchPlayer, scoreMvp } from '../lib/mvp.js';
@@ -283,6 +284,36 @@ export function matchesRouter(getQueue: () => QueueLike) {
     if (job.status === 'done') res.json({ status: 'done', schedule: job.rows });
     else if (job.status === 'failed') res.json({ status: 'failed', error: job.error, notSchedule: job.notResults });
     else res.json({ status: 'reading', seconds: Math.round((Date.now() - job.startedAt) / 1000) });
+  }));
+
+  // ---------- schedule photos sent to the Telegram bot / WhatsApp (lib/scheduleWizard.ts) ----------
+  /** What the admin's Home shows: photos from the last day that are waiting for details, or were scheduled. */
+  r.get('/bot-drafts', requireCaptain, ah(async (req, res) => {
+    const drafts = await ScheduleDraft.find({
+      teamId: teamIdOf(req), dismissed: false, step: { $in: ['review', 'squad', 'done'] },
+      createdAt: { $gte: new Date(Date.now() - 24 * 3600_000) },
+    }).sort({ createdAt: -1 }).limit(5);
+    res.json({ drafts: drafts.map(serializeDraft) });
+  }));
+
+  r.get('/bot-drafts/:draftId', requireCaptain, ah(async (req, res) => {
+    const d = Types.ObjectId.isValid(String(req.params.draftId)) ? await ScheduleDraft.findById(req.params.draftId) : null;
+    if (!d || String(d.teamId) !== String(teamIdOf(req))) throw notFound('That schedule has expired. Send the photo again.');
+    res.json({ draft: serializeDraft(d) });
+  }));
+
+  r.post('/bot-drafts/:draftId/dismiss', requireCaptain, ah(async (req, res) => {
+    await ScheduleDraft.updateOne({ _id: req.params.draftId, teamId: teamIdOf(req) }, { $set: { dismissed: true } });
+    res.json({ ok: true });
+  }));
+
+  /** The admin finished this photo in the app's bulk form: close it in the chat too. */
+  r.post('/bot-drafts/:draftId/finished-in-app', requireCaptain, ah(async (req, res) => {
+    await ScheduleDraft.updateOne(
+      { _id: req.params.draftId, teamId: teamIdOf(req), step: { $in: ['review', 'squad'] } },
+      { $set: { step: 'app', awaiting: null, dismissed: true } },
+    );
+    res.json({ ok: true });
   }));
 
   r.get('/:id', ah(async (req, res) => {

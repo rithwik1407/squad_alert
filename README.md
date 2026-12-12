@@ -38,10 +38,13 @@ Notification: **"Match in 2 minutes!"** / *"Scrim 1 · Erangel · 9:00 PM. Join 
 - **Nightly team summary on Telegram** at 12:00 AM IST: the day's matches played, MVP of the day, top fragger, a player board and each match's result. Sent once to every player with Telegram linked; skipped on days with no matches.
 - **Squad challenges and badges**: pick a BGMI challenge when sending a classic invite. It shows on Home for the players on it; after the match they answer "Did the match begin?" then "Was the challenge completed?", and finishing it earns a badge. See `/challenges`.
 - **Open BGMI**: squad players on Android get a Copy ID & open BGMI button on room ID alerts and classic invites they joined (not shown to the admin, iPhone or computers).
-- **Telegram and WhatsApp bot**: the captain sends a scrim or tournament schedule photo to the bot or the WhatsApp number and
-  the matches are added straight away, with their alerts, plus an Undo button. In the chat anyone can send `joining`, `in` / `out`
-  (classic invite) or `matches`; the captain can paste the room details (`ID 1234567 PASS abc SLOT 12`, optional `M2`) to set
-  the next match's room and alert the squad. Everything shows in the app right away. See `server/src/lib/botCommands.ts`.
+- **Telegram and WhatsApp bot**: the captain sends a scrim or tournament schedule photo to the bot or the WhatsApp number.
+  The bot reads it and asks, step by step with buttons: name, scrim or tournament, date (a date that has already gone is
+  moved to today), alert minutes and slot (type a new value or tap), then the 4 players. Only then are the matches created
+  with that squad, the picked players told and every app refreshed; Undo removes them. "Edit in app" (and a card on the
+  admin's Home) opens the same photo in the bulk form instead. In the chat anyone can send `joining`, `in` / `out` (classic
+  invite) or `matches`; the captain can paste the room details (`ID 1234567 PASS abc SLOT 12`, optional `M2`).
+  See `server/src/lib/scheduleWizard.ts` and `server/src/lib/botCommands.ts`.
 - **Delivery history**, player inbox, attendance, kills/damage/MVP stats with charts, tournament placements.
 
 ## Squad Intelligence (AI assistant)

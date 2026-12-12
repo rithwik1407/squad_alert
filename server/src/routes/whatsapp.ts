@@ -6,6 +6,7 @@ import type { QueueLike } from '../scheduler/queue.js';
 import { downloadWhatsAppMedia, graph } from '../notifications/whatsapp.js';
 import { firstTime, handleSchedulePhoto, handleUndo, userByWhatsApp } from '../lib/botSchedule.js';
 import { helpText, parseCommand, runCommand } from '../lib/botCommands.js';
+import { wizardAction, wizardText, type Screen } from '../lib/scheduleWizard.js';
 
 /**
  * WhatsApp webhook (Meta Cloud API). Lets the captain send a scrim / tournament schedule photo to the
@@ -22,7 +23,7 @@ type WaMessage = {
   image?: { id: string; mime_type?: string };
   document?: { id: string; mime_type?: string };
   text?: { body?: string };
-  interactive?: { type?: string; button_reply?: { id?: string } };
+  interactive?: { type?: string; button_reply?: { id?: string }; list_reply?: { id?: string } };
   button?: { payload?: string; text?: string };
 };
 
@@ -47,9 +48,34 @@ export function waImageOf(m: WaMessage): string | null {
   return null;
 }
 
+/** The id of a tapped reply button or list row. */
+export function waTapOf(m: WaMessage): string {
+  return m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '';
+}
+
+/**
+ * A wizard screen as WhatsApp messages: up to 3 buttons as reply buttons, more as a list (max 10 rows).
+ * Link buttons go into the text. Bodies over 1024 characters are sent as a text message first.
+ */
+export function waScreenMessages(screen: Screen): object[] {
+  const taps = screen.buttons.flat().filter((b) => b.data);
+  const links = screen.buttons.flat().filter((b) => b.url);
+  const body = `${screen.text}${links.map((b) => `\n\n${b.label}: ${b.url}`).join('')}`;
+  if (!taps.length) return [{ type: 'text', text: { preview_url: false, body: body.slice(0, 4000) } }];
+  const long = body.length > 1000;
+  const shortBody = long ? '👇 Choose' : body;
+  const interactive = taps.length <= 3 && taps.every((b) => b.label.length <= 20)
+    ? { type: 'button', body: { text: shortBody }, action: { buttons: taps.map((b) => ({ type: 'reply', reply: { id: b.data, title: b.label } })) } }
+    : {
+        type: 'list', body: { text: shortBody },
+        action: { button: 'Choose', sections: [{ title: 'Options', rows: taps.slice(0, 10).map((b) => ({ id: b.data, title: b.label.slice(0, 24) })) }] },
+      };
+  return [...(long ? [{ type: 'text', text: { preview_url: false, body: body.slice(0, 4000) } }] : []), { type: 'interactive', interactive }];
+}
+
 /** Undo: the button under our reply, or the word "undo". */
 export function waUndoOf(m: WaMessage): string | null {
-  const id = m.interactive?.button_reply?.id ?? m.button?.payload ?? '';
+  const id = waTapOf(m);
   const hit = /^undo:([0-9a-f-]{36})$/.exec(id);
   return hit ? hit[1] : null;
 }
@@ -100,10 +126,29 @@ export function whatsappRouter(getQueue: () => QueueLike) {
       }).then((r) => console.log(`[whatsapp] reply accepted for …${to.slice(-4)} (${(r as { messages?: { id: string }[] }).messages?.[0]?.id ?? 'no id'})`))
         .catch((e) => console.error('[whatsapp] reply failed:', (e as Error).message));
 
+      const sendScreen = async (screen: Screen) => {
+        for (const msg of waScreenMessages(screen)) {
+          await graph({ to, ...msg }).catch((e) => console.error('[whatsapp] reply failed:', (e as Error).message));
+        }
+      };
+
       const undoId = waUndoOf(m) ?? (/^\s*undo\s*$/i.test(m.text?.body ?? '') ? lastBatch.get(to) ?? null : null);
       if (undoId) {
         await text(await handleUndo(getQueue(), await userByWhatsApp(to), undoId));
         lastBatch.delete(to);
+        continue;
+      }
+
+      // Schedule photo steps: a tapped button or list row.
+      const wz = /^w:([a-f0-9]{24}):(\w+)(?::(\d+))?$/.exec(waTapOf(m));
+      if (wz) {
+        const { screen, toast } = await wizardAction(getQueue(), await userByWhatsApp(to), wz[1], wz[2], wz[3])
+          .catch((e) => ({ screen: undefined, toast: `⚠️ ${(e as Error).message}` }));
+        if (screen) {
+          const undo = screen.buttons.flat().find((b) => b.data?.startsWith('undo:'));
+          if (undo) lastBatch.set(to, undo.data!.slice(5));
+          await sendScreen(screen);
+        } else if (toast) await text(toast);
         continue;
       }
 
@@ -113,6 +158,9 @@ export function whatsappRouter(getQueue: () => QueueLike) {
         const said = m.text?.body ?? m.button?.payload ?? '';
         if (!said.trim()) continue;
         const who = await userByWhatsApp(to);
+        // Typed answer for a schedule photo (date, name or slot).
+        const wiz = await wizardText(who, to, said).catch(() => null);
+        if (wiz) { await sendScreen(wiz.toast ? { ...wiz.screen, text: `⚠️ ${wiz.toast}\n\n${wiz.screen.text}` } : wiz.screen); continue; }
         const cmd = parseCommand(said);
         await text(cmd ? await runCommand(getQueue(), who, cmd, 'whatsapp').catch((e) => `⚠️ ${(e as Error).message}`) : helpText(who));
         continue;
@@ -122,23 +170,9 @@ export function whatsappRouter(getQueue: () => QueueLike) {
         queue: getQueue(),
         user,
         channel: 'whatsapp',
+        chatId: to,
         getImage: () => downloadWhatsAppMedia(mediaId),
-        reply: {
-          text,
-          withUndo: async (body, batchId) => {
-            lastBatch.set(to, batchId);
-            // Reply buttons allow 1024 characters of text; longer lists go as plain text + "reply undo".
-            if (body.length > 1000) return text(`${body}\n\nReply "undo" to remove these matches.`);
-            return graph({
-              to, type: 'interactive', context: { message_id: m.id },
-              interactive: {
-                type: 'button',
-                body: { text: body },
-                action: { buttons: [{ type: 'reply', reply: { id: `undo:${batchId}`, title: '↩️ Undo' } }] },
-              },
-            }).catch(() => text(`${body}\n\nReply "undo" to remove these matches.`));
-          },
-        },
+        reply: { text, screen: (screen) => sendScreen(screen) },
       });
     }
   }));

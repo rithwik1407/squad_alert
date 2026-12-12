@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, CalendarRange, ImageIcon, Plus, Repeat, Trash2, X, Zap } from 'lucide-react';
@@ -71,6 +71,18 @@ export default function BulkMatchForm() {
     if (s) { applySchedule(s); nav('.', { replace: true, state: null }); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Opened from a schedule photo sent to the Telegram bot / WhatsApp ("Edit in app", or the Home card).
+  const [params] = useSearchParams();
+  const draftId = params.get('draft');
+  useEffect(() => {
+    if (!draftId) return;
+    api.botDraft(draftId).then(({ draft }) => {
+      applySchedule(draft.schedule);
+      setOffset(draft.notifyOffsetMin);
+      setSlot(draft.slot);
+    }).catch((e) => toast.error(e));
+  }, [draftId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => setRows((rs) => {
     const last = rs[rs.length - 1];
@@ -100,6 +112,7 @@ export default function BulkMatchForm() {
     setBusy(true);
     try {
       const { matches } = await api.createMatches(planned.map((p) => ({ ...p, type, notifyOffsetMin: offset, tournamentName: tournamentName.trim(), slot: slot.trim() })));
+      if (draftId) await api.finishBotDraftInApp(draftId).catch(() => undefined);
       qc.invalidateQueries({ queryKey: ['matches'] });
       toast.success(`${matches.length} matches scheduled. Pick each squad before its alert.`);
       nav('/matches');

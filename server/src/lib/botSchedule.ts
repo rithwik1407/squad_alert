@@ -1,13 +1,13 @@
 import { User } from '../models/index.js';
 import type { QueueLike } from '../scheduler/queue.js';
-import { config } from '../config.js';
 import { NotScheduleError, readSchedule } from './schedule.js';
-import { importSchedule, importSummary, undoBatch } from './scheduleImport.js';
+import { undoBatch } from './scheduleImport.js';
+import { startDraft, type Screen } from './scheduleWizard.js';
 
 /**
  * Schedule photos sent to the Telegram bot or the WhatsApp number: the captain sends the scrim / tournament
- * schedule there instead of uploading it in the app. We read it with the same reader as the app, add the matches
- * straight away (alerts set as usual) and reply with what was added and an Undo button.
+ * schedule there instead of uploading it in the app. We read it with the same reader as the app, then walk them
+ * through the details and the squad in the chat (lib/scheduleWizard.ts) before anything is scheduled.
  */
 
 type Sender = { _id: unknown; role: string; teamId?: unknown; ign?: string } | null;
@@ -15,8 +15,8 @@ type Sender = { _id: unknown; role: string; teamId?: unknown; ign?: string } | n
 export interface BotReply {
   /** Plain text reply. */
   text(body: string): Promise<unknown>;
-  /** Reply with an Undo button that sends back `undo:<batchId>`. */
-  withUndo(body: string, batchId: string): Promise<unknown>;
+  /** A wizard screen (text + buttons). Resolves to the sent message's id where the channel has one. */
+  screen(screen: Screen, draftId: string): Promise<unknown>;
 }
 
 /** Each chat message is handled once, even if the platform delivers it twice. */
@@ -31,11 +31,6 @@ export function firstTime(id: string): boolean {
 
 /** Only one photo per team is read at a time, so two quick photos don't race each other. */
 const busy = new Set<string>();
-
-const appLink = () => {
-  const url = new URL('/matches', config.clientUrl).toString();
-  return url.startsWith('https://') ? url : undefined;
-};
 
 /** Why this sender can't add matches, or null when they can. */
 export function refuseReason(user: Sender, channel: 'telegram' | 'whatsapp'): string | null {
@@ -57,6 +52,8 @@ export async function handleSchedulePhoto(opts: {
   queue: QueueLike;
   user: Sender;
   channel: 'telegram' | 'whatsapp';
+  /** Telegram chat id or WhatsApp number: where the wizard continues. */
+  chatId: string;
   getImage: () => Promise<string>;
   reply: BotReply;
 }) {
@@ -70,11 +67,9 @@ export async function handleSchedulePhoto(opts: {
     await reply.text('📥 Got it, reading the schedule. This takes up to a minute.');
     const image = await opts.getImage();
     const schedule = await readSchedule(image);
-    const result = await importSchedule(opts.queue, teamId, schedule);
-    const body = importSummary(result, appLink());
-    if (result.batchId) await reply.withUndo(body, result.batchId);
-    else await reply.text(body);
-    console.log(`[bot] ${opts.channel}: ${user!.ign ?? 'captain'} added ${result.created.length} match(es) from "${schedule.name}"`);
+    const { draft, screen } = await startDraft(user!, opts.channel, opts.chatId, schedule);
+    await reply.screen(screen, String(draft._id));
+    console.log(`[bot] ${opts.channel}: ${user!.ign ?? 'captain'} sent "${schedule.name}" (${schedule.matches.length} matches), waiting for details`);
   } catch (e) {
     const err = e as Error;
     console.warn(`[bot] ${opts.channel} schedule photo failed:`, err.message);
