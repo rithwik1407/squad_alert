@@ -45,7 +45,7 @@ async function main() {
   const stopInviteSweep = startInviteSweep();
   // After a challenge match: ask the squad "Did the match begin?" and close old unanswered checks.
   const stopChallengeSweep = startChallengeSweep();
-  // Until Meta unlocks WhatsApp: a test message to the captain every 6 hours; the first that arrives says it's back.
+  // Until Meta unlocks WhatsApp: a test message to the captain every 15 minutes; the first that arrives says it's back.
   const stopWhatsAppWatch = startWhatsAppWatch();
 
   if (process.env.SEED_TEAM_RARE === 'true') {
