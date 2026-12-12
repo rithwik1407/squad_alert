@@ -7,6 +7,7 @@ import { downloadWhatsAppMedia, graph } from '../notifications/whatsapp.js';
 import { firstTime, handleSchedulePhoto, handleUndo, userByWhatsApp } from '../lib/botSchedule.js';
 import { helpText, parseCommand, runCommand } from '../lib/botCommands.js';
 import { wizardAction, wizardText, type Screen } from '../lib/scheduleWizard.js';
+import { onWhatsAppStatus } from '../lib/whatsappWatch.js';
 
 /**
  * WhatsApp webhook (Meta Cloud API). Lets the captain send a scrim / tournament schedule photo to the
@@ -110,6 +111,7 @@ export function whatsappRouter(getQueue: () => QueueLike) {
 
     // Meta accepts a reply first and reports later if it could not be delivered: log those failures.
     for (const st of waStatusesOf(req.body)) {
+      void onWhatsAppStatus(st).catch(() => undefined);
       if (st.status === 'failed') {
         const e = st.errors?.[0];
         console.warn(`[whatsapp] message to …${String(st.recipient_id ?? '').slice(-4)} failed: ${e?.code ?? ''} ${e?.title ?? ''} ${e?.error_data?.details ?? e?.message ?? ''}`.trim());
