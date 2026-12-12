@@ -112,7 +112,7 @@ export default function Settings() {
       <motion.div variants={list} initial="initial" animate="animate" className="grid gap-6 lg:grid-cols-2">
         <AccentPicker />
         {WHATSAPP_ENABLED && (
-          <WhatsAppCard number={user.whatsappNumber ?? ''} on={prefs.whatsapp !== false} ready={cfg.data?.whatsappReady}
+          <WhatsAppCard number={user.whatsappNumber ?? ''} on={prefs.whatsapp !== false} ready={cfg.data?.whatsappReady} join={cfg.data?.whatsappJoin ?? null}
             onToggle={(v) => setPref('whatsapp', v)} onSaved={refresh} />
         )}
 
@@ -288,8 +288,9 @@ function LoginCard({ email, onSaved }: { email: string; onSaved: () => Promise<u
   );
 }
 
-function WhatsAppCard({ number, on, ready, onToggle, onSaved }: {
-  number: string; on: boolean; ready?: boolean; onToggle: (v: boolean) => void; onSaved: () => Promise<unknown>;
+function WhatsAppCard({ number, on, ready, join, onToggle, onSaved }: {
+  number: string; on: boolean; ready?: boolean; join: { number: string; text: string } | null;
+  onToggle: (v: boolean) => void; onSaved: () => Promise<unknown>;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -318,7 +319,19 @@ function WhatsAppCard({ number, on, ready, onToggle, onSaved }: {
         </div>
         <Button type="submit" loading={busy}>Save number</Button>
       </form>
-      {ready === false && <p className="mt-3 text-xs text-amber-300/80">WhatsApp isn't configured on the server yet (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID).</p>}
+      {join && (
+        <div className="mt-4 rounded-xl bg-emerald-400/10 p-3 text-sm ring-1 ring-emerald-400/25">
+          <p className="text-emerald-50">
+            Alerts come from <b className="font-mono">{join.number}</b>. Send it <b className="font-mono">{join.text}</b> once to switch them on,
+            and again <b>every 3 days</b> (WhatsApp test number rule). The bot reminds you on Telegram when it runs out.
+          </p>
+          <a className="btn-primary mt-3 inline-flex" target="_blank" rel="noreferrer"
+            href={`https://wa.me/${join.number.replace(/\D/g, '')}?text=${encodeURIComponent(join.text)}`}>
+            <MessageCircle className="h-4 w-4" aria-hidden /> Join on WhatsApp
+          </a>
+        </div>
+      )}
+      {ready === false && <p className="mt-3 text-xs text-amber-300/80">WhatsApp isn't configured on the server yet (Twilio or Meta keys on Render).</p>}
     </Card>
   );
 }

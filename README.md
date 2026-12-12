@@ -45,6 +45,11 @@ Notification: **"Match in 2 minutes!"** / *"Scrim 1 · Erangel · 9:00 PM. Join 
   admin's Home) opens the same photo in the bulk form instead. In the chat anyone can send `joining`, `in` / `out` (classic
   invite) or `matches`; the captain can paste the room details (`ID 1234567 PASS abc SLOT 12`, optional `M2`).
   See `server/src/lib/scheduleWizard.ts` and `server/src/lib/botCommands.ts`.
+- **WhatsApp through Twilio**: when Meta's WhatsApp account is locked, set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+  `TWILIO_SANDBOX_JOIN` and WhatsApp alerts and the bot run on Twilio's free WhatsApp Sandbox (+1 415 523 8886) instead.
+  Players tap **Join on WhatsApp** in Settings once, and again every 3 days; the bot reminds them on Telegram when it
+  runs out. Alerts use the Sandbox template "Your appointment is coming up on {{1}} at {{2}}" followed by the full text;
+  the bot shows numbered choices instead of buttons. See `server/src/notifications/twilioWhatsApp.ts`, `routes/twilio.ts`.
 - **Delivery history**, player inbox, attendance, kills/damage/MVP stats with charts, tournament placements.
 
 ## Squad Intelligence (AI assistant)
