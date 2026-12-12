@@ -68,5 +68,9 @@ export const config = {
     /** Approved template with 4 body params: {{1}} match, {{2}} map, {{3}} time, {{4}} room/pass. Default: Meta's hello_world. */
     templateName: process.env.WHATSAPP_TEMPLATE_NAME || 'hello_world',
     templateLang: process.env.WHATSAPP_TEMPLATE_LANG || (process.env.WHATSAPP_TEMPLATE_NAME ? 'en' : 'en_US'),
+    /** Any word you choose; typed into Meta > WhatsApp > Configuration > Verify token when connecting the webhook. */
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN ?? '',
+    /** Meta app secret (App settings > Basic). When set, webhook calls not signed by Meta are refused. */
+    appSecret: process.env.WHATSAPP_APP_SECRET ?? '',
   },
 };

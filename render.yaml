@@ -43,6 +43,12 @@ services:
       # Any made-up password-like word; you reuse it once when you connect the Telegram webhook.
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # Incoming WhatsApp messages: any word you choose, typed again in Meta > WhatsApp > Configuration > Webhook.
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      # Meta app secret (App settings > Basic). Refuses webhook calls that Meta didn't sign.
+      - key: WHATSAPP_APP_SECRET
+        sync: false
       # Optional: any random string. Lets cron-job.org trigger/preview the nightly Telegram summary:
       # https://<service>.onrender.com/api/cron/daily-summary?key=<CRON_SECRET>
       - key: CRON_SECRET

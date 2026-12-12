@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { Availability, Squad } from '../models/index.js';
 
 /** Record "I'm joining" for a selected player. Returns false if they aren't in the confirmed squad. */
-export async function markJoining(matchId: string, userId: string, via: 'app' | 'push' | 'telegram') {
+export async function markJoining(matchId: string, userId: string, via: 'app' | 'push' | 'telegram' | 'whatsapp') {
   const inSquad = await Squad.exists({ matchId: new Types.ObjectId(matchId), confirmed: true, selectedIds: new Types.ObjectId(userId) });
   if (!inSquad) return false;
   await Availability.updateOne(

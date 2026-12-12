@@ -10,7 +10,8 @@ import { teamRouter } from './routes/team.js';
 import { matchesRouter } from './routes/matches.js';
 import { meRouter } from './routes/me.js';
 import { notificationsRouter } from './routes/notifications.js';
-import { telegramRouter } from './routes/telegram.js';
+import { telegramRouterWith } from './routes/telegram.js';
+import { whatsappRouter } from './routes/whatsapp.js';
 import { chatRouter } from './routes/chat.js';
 import { scrimsRouter } from './routes/scrims.js';
 import { cronRouter } from './routes/cron.js';
@@ -30,6 +31,8 @@ export function createApp(getQueue: () => QueueLike) {
   // Results screenshots are sent as base64 JSON, so that one route gets a bigger body limit.
   app.use('/api/matches/:id/scorecard', express.json({ limit: '8mb' }));
   app.use('/api/matches/schedule-image', express.json({ limit: '8mb' }));
+  // Meta signs WhatsApp webhooks over the raw body, so keep a copy of it for that one route.
+  app.use('/api/whatsapp/webhook', express.json({ limit: '1mb', verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = Buffer.from(buf); } }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   // API responses are per-user (auth cookie), so never let a browser or proxy cache them.
@@ -61,7 +64,8 @@ export function createApp(getQueue: () => QueueLike) {
   app.use('/api/me', meRouter);
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/inbox', inboxRouter);
-  app.use('/api/telegram', telegramRouter);
+  app.use('/api/telegram', telegramRouterWith(getQueue));
+  app.use('/api/whatsapp', whatsappRouter(getQueue));
   app.use('/api/chat', chatRouter);
   app.use('/api/scrims', scrimsRouter);
   app.use('/api/cron', cronRouter);
