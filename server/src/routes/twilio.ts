@@ -10,7 +10,7 @@ import { wizardAction, wizardText, type Screen } from '../lib/scheduleWizard.js'
 import { User } from '../models/index.js';
 
 /**
- * WhatsApp through the Twilio Sandbox: messages people send to +1 415 523 8886 (after "join <code>").
+ * WhatsApp through Twilio's test number (TWILIO_WHATSAPP_FROM, e.g. +1 737 250 8034): messages people send it after "join <code>".
  * Same bot as the Telegram one and Meta's WhatsApp: schedule photos with the details + squad steps, joining,
  * in / out, matches, room ID. The Sandbox has no buttons, so each screen's choices are numbered and the
  * person replies with the number.
@@ -52,10 +52,11 @@ async function tellToRejoin(number: string) {
   const users = await User.find({ whatsappNumber: number, telegramChatId: { $nin: [null, ''] } }).select('telegramChatId ign').lean();
   const chats = [...new Set(users.map((u) => u.telegramChatId!))];
   const join = config.twilio.joinCode || 'join <code from the captain>';
+  const sender = config.twilio.from.replace(/^whatsapp:/, '');
   console.log(`[twilio] …${number.slice(-4)} has not joined the WhatsApp Sandbox in the last 3 days`);
   await Promise.all(chats.map((chat) => telegramApi('sendMessage', {
     chat_id: chat,
-    text: `📵 SquadSync can't reach you on WhatsApp: the 3-day WhatsApp link ran out.\n\nOpen WhatsApp and send\n${join}\nto +1 415 523 8886 to get WhatsApp alerts again. (Alerts still come here meanwhile.)`,
+    text: `📵 SquadSync can't reach you on WhatsApp: the 3-day WhatsApp link ran out.\n\nOpen WhatsApp and send\n${join}\nto ${sender} to get WhatsApp alerts again. (Alerts still come here meanwhile.)`,
   }).catch(() => undefined)));
 }
 

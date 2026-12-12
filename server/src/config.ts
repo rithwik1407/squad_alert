@@ -63,12 +63,12 @@ export const config = {
   },
   /**
    * WhatsApp through Twilio (used instead of Meta's Cloud API when TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are set).
-   * Built for the free Twilio WhatsApp Sandbox: each player sends "join <code>" to +1 415 523 8886 every 3 days.
+   * Built for Twilio's free WhatsApp test number: each player sends "join <code>" to it (again when the link runs out).
    */
   twilio: {
     accountSid: process.env.TWILIO_ACCOUNT_SID ?? '',
     authToken: process.env.TWILIO_AUTH_TOKEN ?? '',
-    /** Sender, "whatsapp:+14155238886" for the Sandbox. */
+    /** Sender: the test number Twilio shows, e.g. "whatsapp:+17372508034" (new "Try out WhatsApp") or "whatsapp:+14155238886" (legacy Sandbox). */
     from: process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886',
     /** Content SID of the Sandbox "Appointment Reminders" template: "Your appointment is coming up on {{1}} at {{2}}". */
     alertContentSid: process.env.TWILIO_ALERT_CONTENT_SID || 'HXb5b62575e6e4ff6129ad7c8efe1f983e',
