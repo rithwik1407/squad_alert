@@ -117,3 +117,14 @@ describe('WhatsApp unlock watch', () => {
     await expect(onWhatsAppStatus({ id: 'x', status: 'sent' })).resolves.toBeUndefined();
   });
 });
+
+describe('pickAccount (one phone, two accounts)', () => {
+  it('uses the captain account for captain actions and the player account for player actions', async () => {
+    const { pickAccount } = await import('../src/lib/botSchedule.js');
+    const both = [{ ign: 'RARE丨ADMIN', role: 'captain' }, { ign: 'RARE丨BITTU', role: 'player' }];
+    expect(pickAccount(both, 'captain')?.ign).toBe('RARE丨ADMIN');
+    expect(pickAccount(both, 'player')?.ign).toBe('RARE丨BITTU');
+    expect(pickAccount([both[1]], 'captain')?.ign).toBe('RARE丨BITTU');
+    expect(pickAccount([], 'player')).toBeNull();
+  });
+});
