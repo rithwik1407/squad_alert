@@ -1,5 +1,6 @@
 import type { NotificationProvider, NotificationPayload, Recipient, SendResult } from './types.js';
 import { config } from '../config.js';
+import { fetchRetry } from '../lib/network.js';
 
 /**
  * WhatsApp Cloud API (Meta). Sends a DM to the player's number.
@@ -18,11 +19,11 @@ interface GraphError { error?: { message?: string; code?: number; error_data?: {
 
 export async function graph(body: unknown) {
   const { apiVersion, phoneNumberId, token } = config.whatsapp;
-  const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
+  const res = await fetchRetry(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ messaging_product: 'whatsapp', ...(body as object) }),
-    signal: AbortSignal.timeout(10_000),
+    timeoutMs: 10_000,
   });
   const json = (await res.json().catch(() => ({}))) as GraphError & { messages?: { id: string }[] };
   if (!res.ok || json.error) {
@@ -91,11 +92,11 @@ export class WhatsAppProvider implements NotificationProvider {
 export async function downloadWhatsAppMedia(mediaId: string): Promise<string> {
   const { apiVersion, token } = config.whatsapp;
   const auth = { authorization: `Bearer ${token}` };
-  const metaRes = await fetch(`https://graph.facebook.com/${apiVersion}/${mediaId}`, { headers: auth, signal: AbortSignal.timeout(10_000) });
+  const metaRes = await fetchRetry(`https://graph.facebook.com/${apiVersion}/${mediaId}`, { headers: auth, timeoutMs: 10_000 });
   const meta = (await metaRes.json().catch(() => ({}))) as GraphError & { url?: string; mime_type?: string; file_size?: number };
   if (!metaRes.ok || !meta.url) throw new Error(`WhatsApp did not give the photo${meta.error?.message ? ` (${meta.error.message})` : ''}`);
   if ((meta.file_size ?? 0) > 6_000_000) throw new Error('That photo is too big. Send a screenshot instead.');
-  const res = await fetch(meta.url, { headers: auth, signal: AbortSignal.timeout(20_000) });
+  const res = await fetchRetry(meta.url, { headers: auth, timeoutMs: 20_000 });
   if (!res.ok) throw new Error(`Could not download the photo (${res.status})`);
   const mime = (meta.mime_type ?? 'image/jpeg').split(';')[0].trim();
   return `data:${mime};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;

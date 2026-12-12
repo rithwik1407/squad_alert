@@ -1,5 +1,6 @@
 import type { NotificationProvider, NotificationPayload, Recipient, SendResult } from './types.js';
 import { config } from '../config.js';
+import { fetchRetry } from '../lib/network.js';
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
@@ -19,11 +20,12 @@ export class TelegramError extends Error {
 }
 
 export async function telegramApi(method: string, body: unknown) {
-  const res = await fetch(`https://api.telegram.org/bot${config.telegram.botToken}/${method}`, {
+  // Network hiccups are retried; Telegram's own answers (errors, flood limits) are not.
+  const res = await fetchRetry(`https://api.telegram.org/bot${config.telegram.botToken}/${method}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
+    timeoutMs: 10_000,
   });
   const json = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string; parameters?: { retry_after?: number } };
   if (!res.ok || !json.ok) throw new TelegramError(`Telegram ${method}: ${json.description ?? res.status}`, res.status, json.parameters?.retry_after);

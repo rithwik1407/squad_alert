@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ah } from '../middleware/handlers.js';
 import { User } from '../models/index.js';
 import { config } from '../config.js';
+import { fetchRetry } from '../lib/network.js';
 import { bgmiButton, telegramApi } from '../notifications/telegram.js';
 import { markJoining } from '../lib/availability.js';
 import { Match } from '../models/index.js';
@@ -48,7 +49,7 @@ async function tgDownload(fileId: string, mime: string): Promise<string> {
   const info = (await telegramApi('getFile', { file_id: fileId })) as { result?: { file_path?: string } };
   const path = info.result?.file_path;
   if (!path) throw new Error('Telegram did not give the photo. Send it again.');
-  const res = await fetch(`https://api.telegram.org/file/bot${config.telegram.botToken}/${path}`, { signal: AbortSignal.timeout(20_000) });
+  const res = await fetchRetry(`https://api.telegram.org/file/bot${config.telegram.botToken}/${path}`, { timeoutMs: 20_000 });
   if (!res.ok) throw new Error(`Could not download the photo (${res.status})`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > 6_000_000) throw new Error('That photo is too big. Send a screenshot instead.');
