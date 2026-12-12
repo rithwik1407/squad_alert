@@ -32,6 +32,14 @@ export function waMessagesOf(body: unknown): WaMessage[] {
   return entries.flatMap((e) => (e.changes ?? []).filter((c) => c.field === 'messages').flatMap((c) => c.value?.messages ?? []));
 }
 
+type WaStatus = { id?: string; status?: string; recipient_id?: string; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] };
+
+/** Delivery reports for messages we sent (sent / delivered / read / failed). */
+export function waStatusesOf(body: unknown): WaStatus[] {
+  const entries = (body as { entry?: { changes?: { field?: string; value?: { statuses?: WaStatus[] } }[] }[] })?.entry ?? [];
+  return entries.flatMap((e) => (e.changes ?? []).filter((c) => c.field === 'messages').flatMap((c) => c.value?.statuses ?? []));
+}
+
 /** The photo in a message: an image, or an image sent as a document. */
 export function waImageOf(m: WaMessage): string | null {
   if (m.type === 'image' && m.image?.id) return m.image.id;
@@ -74,6 +82,13 @@ export function whatsappRouter(getQueue: () => QueueLike) {
     res.sendStatus(200); // ack fast so Meta does not resend
     if (!config.whatsapp.token || !config.whatsapp.phoneNumberId) { console.warn('[whatsapp] webhook received but WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID are not set'); return; }
 
+    // Meta accepts a reply first and reports later if it could not be delivered: log those failures.
+    for (const st of waStatusesOf(req.body)) {
+      if (st.status === 'failed') {
+        const e = st.errors?.[0];
+        console.warn(`[whatsapp] message to …${String(st.recipient_id ?? '').slice(-4)} failed: ${e?.code ?? ''} ${e?.title ?? ''} ${e?.error_data?.details ?? e?.message ?? ''}`.trim());
+      }
+    }
     const incoming = waMessagesOf(req.body);
     // One line per delivery, so Render's logs show whether Meta is reaching us.
     if (incoming.length) console.log(`[whatsapp] webhook: ${incoming.map((x) => `${x.type} from …${x.from.slice(-4)}`).join(', ')}`);
@@ -82,7 +97,8 @@ export function whatsappRouter(getQueue: () => QueueLike) {
       const to = m.from;
       const text = (body: string) => graph({
         to, type: 'text', context: { message_id: m.id }, text: { preview_url: false, body: body.slice(0, 4000) },
-      }).catch((e) => console.error('[whatsapp] reply failed:', (e as Error).message));
+      }).then((r) => console.log(`[whatsapp] reply accepted for …${to.slice(-4)} (${(r as { messages?: { id: string }[] }).messages?.[0]?.id ?? 'no id'})`))
+        .catch((e) => console.error('[whatsapp] reply failed:', (e as Error).message));
 
       const undoId = waUndoOf(m) ?? (/^\s*undo\s*$/i.test(m.text?.body ?? '') ? lastBatch.get(to) ?? null : null);
       if (undoId) {
