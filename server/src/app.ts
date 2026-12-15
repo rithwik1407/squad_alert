@@ -49,6 +49,7 @@ export function createApp(getQueue: () => QueueLike) {
   app.get('/api/config', (_req, res) => {
     res.json({
       telegramBot: config.telegram.botUsername || null,
+      telegramPlayerBot: config.telegram.playerBotUsername || null,
       pushServerReady: Boolean(config.firebase.projectId && config.firebase.privateKey),
       whatsappEnabled: config.whatsapp.enabled,
       whatsappReady: Boolean((config.whatsapp.enabled && config.whatsapp.token && config.whatsapp.phoneNumberId) || (config.twilio.accountSid && config.twilio.authToken)),

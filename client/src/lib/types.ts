@@ -26,6 +26,8 @@ export interface User {
   isAdmin?: boolean;
   whatsappNumber?: string | null;
   telegramLinked: boolean;
+  /** Which bot sends this account's Telegram messages ('player' = second bot for the admin who also plays). */
+  telegramBot?: 'main' | 'player';
   whatsappLinked?: boolean;
   pushEnabled: boolean;
   notifyPrefs: { push: boolean; telegram: boolean; whatsapp: boolean };

@@ -28,6 +28,8 @@ const userSchema = new Schema(
     fcmTokens: { type: [String], default: [] },
     telegramChatId: { type: String, default: null },
     telegramLinkToken: { type: String, default: null, index: true },
+    /** Which bot this account's Telegram messages use: 'player' = the second bot (admin who also plays). */
+    telegramBot: { type: String, enum: ['main', 'player'], default: 'main' },
     whatsappNumber: { type: String, default: null },
     notifyPrefs: { type: notifyPrefsSchema, default: () => ({}) },
   },

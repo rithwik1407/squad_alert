@@ -3,7 +3,7 @@ import { ah } from '../middleware/handlers.js';
 import { User } from '../models/index.js';
 import { config } from '../config.js';
 import { fetchRetry } from '../lib/network.js';
-import { bgmiButton, botToken, telegramApi, withBot } from '../notifications/telegram.js';
+import { bgmiButton, botToken, currentBot, telegramApi, withBot } from '../notifications/telegram.js';
 import { markJoining } from '../lib/availability.js';
 import { Match } from '../models/index.js';
 import { respondToInvite } from '../lib/invites.js';
@@ -280,7 +280,8 @@ async function handleUpdate(req: Request, res: Response) {
   if (m) {
     const user = await User.findOneAndUpdate(
       { telegramLinkToken: m[1].toLowerCase() },
-      { $set: { telegramChatId: String(chatId), telegramLinkToken: null } },
+      // Remember which bot they linked with: its messages to them go through the same bot.
+      { $set: { telegramChatId: String(chatId), telegramLinkToken: null, telegramBot: currentBot() } },
       { new: true },
     );
     const reply = user

@@ -35,6 +35,7 @@ export default function Settings() {
   const [perm, setPerm] = useState(permission());
   const [test, setTest] = useState<TestNotificationResult | null>(null);
   const [tgLink, setTgLink] = useState<string | null>(null);
+  const [tgBot, setTgBot] = useState<string | null>(null);
   const support = pushSupport();
 
   useEffect(() => {
@@ -81,8 +82,9 @@ export default function Settings() {
   async function linkTelegram() {
     setBusy('tg');
     try {
-      const { url } = await api.telegramLink();
+      const { url, bot } = await api.telegramLink();
       setTgLink(url);
+      setTgBot(bot);
       // Phones (iPhone home-screen apps especially) block window.open after a network call, so fall back to navigating.
       const win = window.open(url, '_blank', 'noopener');
       if (!win) window.location.href = url;
@@ -175,15 +177,17 @@ export default function Settings() {
           <div className="mt-4">
             {user.telegramLinked ? (
               <div className="flex flex-wrap items-center gap-3">
-                <span className="chip bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/25"><CheckCircle2 className="h-3 w-3" aria-hidden />Linked</span>
+                <span className="chip bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/25"><CheckCircle2 className="h-3 w-3" aria-hidden />
+                  Linked{(user.telegramBot === 'player' ? cfg.data?.telegramPlayerBot : cfg.data?.telegramBot) ? ` · @${user.telegramBot === 'player' ? cfg.data?.telegramPlayerBot : cfg.data?.telegramBot}` : ''}
+                </span>
                 <Button variant="ghost" icon={<Unlink className="h-4 w-4" aria-hidden />} onClick={async () => { await api.telegramUnlink(); await refresh(); toast.info('Telegram unlinked'); }}>Unlink</Button>
               </div>
             ) : (
               <>
                 <Button variant="ghost" loading={busy === 'tg'} onClick={linkTelegram} disabled={!cfg.data?.telegramBot} icon={<ExternalLink className="h-4 w-4" aria-hidden />}>
-                  Link Telegram{cfg.data?.telegramBot ? ` (@${cfg.data.telegramBot})` : ''}
+                  Link Telegram
                 </Button>
-                <p className="mt-2 text-xs text-zinc-500">Tap <b>Start</b> in the bot to link.</p>
+                <p className="mt-2 text-xs text-zinc-500">Tap <b>Start</b> in the bot to link.{tgLink && tgBot ? <> This account links with <b>@{tgBot}</b>.</> : ''}</p>
                 {tgLink && (
                   <div className="mt-3 rounded-xl bg-white/[0.04] p-3 text-xs text-zinc-300 ring-1 ring-white/10">
                     <p>Still says not linked? Open <a className="text-sky-300 underline" href={tgLink} target="_blank" rel="noopener noreferrer">the bot</a> and send it this code:</p>
