@@ -50,6 +50,14 @@ Notification: **"Match in 2 minutes!"** / *"Scrim 1 · Erangel · 9:00 PM. Join 
   Players tap **Join on WhatsApp** in Settings once, and again every 3 days; the bot reminds them on Telegram when it
   runs out. Alerts use the Sandbox template "Your appointment is coming up on {{1}} at {{2}}" followed by the full text;
   the bot shows numbered choices instead of buttons. See `server/src/notifications/twilioWhatsApp.ts`, `routes/twilio.ts`.
+- **Results photos on Telegram**: send the BGMI results screenshot to the bot, tap **Match results**, pick the match and
+  the position (or let it read the position), and the stats, MVP, position and screenshot are saved exactly like the
+  app's upload (`server/src/lib/results.ts`, `lib/botPhotos.ts`). Photos first ask "Schedule or Match results?".
+- **Player bot** (optional `TELEGRAM_PLAYER_BOT_TOKEN`): when the admin also plays on the same Telegram, that player's
+  messages (squad picks, room alerts, I'm in / joining) come from this second bot, so the main bot chat is admin-only.
+- **Short squads**: a squad can be 1 to 4 players (2/4, 3/4).
+- **Open BGMI on Android**: Chrome can't start BGMI from a web page, so `android-launcher/` is a tiny helper app that
+  does. GitHub Actions builds it into the `bgmi-launcher` release; the Open BGMI page offers the download.
 - **Delivery history**, player inbox, attendance, kills/damage/MVP stats with charts, tournament placements.
 
 ## Squad Intelligence (AI assistant)

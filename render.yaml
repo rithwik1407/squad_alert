@@ -43,6 +43,9 @@ services:
       # Any made-up password-like word; you reuse it once when you connect the Telegram webhook.
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # Optional second bot for player messages on the captain's own Telegram (admin who also plays).
+      - key: TELEGRAM_PLAYER_BOT_TOKEN
+        sync: false
       # Incoming WhatsApp messages: any word you choose, typed again in Meta > WhatsApp > Configuration > Webhook.
       # WhatsApp through the Twilio Sandbox (instead of Meta): Account SID, Auth Token and the "join …" words.
       - key: TWILIO_ACCOUNT_SID

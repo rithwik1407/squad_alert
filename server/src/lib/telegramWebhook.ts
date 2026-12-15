@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import { telegramApi } from '../notifications/telegram.js';
+import { telegramApi, withBot } from '../notifications/telegram.js';
 
 const WANT = ['message', 'callback_query'];
 
@@ -28,4 +28,18 @@ export async function ensureTelegramWebhook() {
   } catch (e) {
     console.error('[telegram] could not check the webhook:', (e as Error).message);
   }
+}
+
+/** The player bot's webhook (TELEGRAM_PLAYER_BOT_TOKEN), pointed at /api/telegram/player-webhook on every start. */
+export async function ensurePlayerBotWebhook() {
+  if (!config.telegram.playerBotToken) return;
+  const base = process.env.RENDER_EXTERNAL_URL?.replace(/\/$/, '');
+  if (!base) { console.warn('[telegram] player bot: RENDER_EXTERNAL_URL is not set, so its webhook was not set'); return; }
+  const url = `${base}/api/telegram/player-webhook`;
+  await withBot('player', async () => {
+    const info = (await telegramApi('getWebhookInfo', {})) as { result?: { url?: string } };
+    if (info.result?.url === url) return;
+    await telegramApi('setWebhook', { url, allowed_updates: WANT, ...(config.telegram.webhookSecret ? { secret_token: config.telegram.webhookSecret } : {}) });
+    console.log(`[telegram] player bot webhook set to ${url}`);
+  }).catch((e) => console.error('[telegram] player bot webhook:', (e as Error).message));
 }

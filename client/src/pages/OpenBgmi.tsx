@@ -6,7 +6,7 @@ import { timeIST } from '@/lib/time';
 import { Card, PageHeader, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { OpenBgmiButton } from '@/components/OpenBgmi';
-import { canOpenBgmi } from '@/lib/bgmi';
+import { canOpenBgmi, LAUNCHER_APK_URL } from '@/lib/bgmi';
 import { useAuth } from '@/context/AuthContext';
 
 /**
@@ -43,7 +43,19 @@ export default function OpenBgmi() {
             ))}
           </>
         ) : <p className="text-sm text-zinc-400">Room details aren't posted yet.</p>)}
-        {noLaunch && <p className="rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100 ring-1 ring-amber-300/30">Your phone didn't let the app open BGMI directly.{m?.roomId ? ' The room ID is copied:' : ''} open BGMI from your home screen{m?.roomId ? ' and paste it in Custom Room' : ''}.</p>}
+        {noLaunch && (
+          <div className="space-y-2 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100 ring-1 ring-amber-300/30">
+            <p>
+              To open BGMI straight from SquadSync, install the small <b>Open BGMI</b> helper once.
+              {m?.roomId ? ' For now the room ID is copied: open BGMI from your home screen and paste it in Custom Room.' : ''}
+            </p>
+            <a href={LAUNCHER_APK_URL} className="btn-primary inline-flex w-full justify-center">Download Open BGMI helper (Android)</a>
+            <p className="text-[11px] text-amber-200/70">
+              Open the downloaded file and tap Install. If Android asks, allow installing from your browser. After that the
+              button here opens BGMI directly.
+            </p>
+          </div>
+        )}
         <OpenBgmiButton copy={m?.roomId} className="w-full py-3" />
         {m?.roomId && launch && !noLaunch && <p className="text-center text-[11px] text-zinc-500">The room ID is copied as the game opens. Paste it in Custom Room, then type the password.</p>}
       </Card>

@@ -215,8 +215,8 @@ function QuickPicker({ m, members }: { m: Match; members: Member[] }) {
         })}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button onClick={confirm} disabled={!sel.full || (!dirty && m.squad?.confirmed)}>Confirm squad</Button>
-        <p className="text-xs text-zinc-400">Notification at <span className="font-semibold text-ember-300">{timeIST(m.notifyAt)}</span> to these 4 only.</p>
+        <Button onClick={confirm} disabled={!sel.ready || (!dirty && m.squad?.confirmed)}>Confirm squad</Button>
+        <p className="text-xs text-zinc-400">Notification at <span className="font-semibold text-ember-300">{timeIST(m.notifyAt)}</span> to these {sel.selected.length || SQUAD_SIZE} only.</p>
       </div>
     </Card>
   );

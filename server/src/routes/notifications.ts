@@ -5,6 +5,20 @@ import { Match, NotificationLog } from '../models/index.js';
 import { serializeLog } from './matches.js';
 import { config } from '../config.js';
 import { dayKey, dayRange } from '../lib/dailySummary.js';
+import { twilioReady } from '../notifications/twilioWhatsApp.js';
+
+/** WhatsApp is only shown when it is switched on (Meta with WHATSAPP_ENABLED=true, or Twilio). */
+const whatsappOn = () => Boolean((config.whatsapp.enabled && config.whatsapp.token && config.whatsapp.phoneNumberId) || twilioReady());
+
+/** With WhatsApp off, drop it from a delivery row: "WhatsApp + Push" shows as "Push", a WhatsApp-only row is hidden. */
+export function withoutWhatsApp<T extends { channel: string; alsoVia: string[] }>(rows: T[]): T[] {
+  return rows.flatMap((r) => {
+    const via = [r.channel, ...r.alsoVia].filter((c) => c !== 'whatsapp');
+    if (r.channel !== 'whatsapp' && via.length === r.alsoVia.length + 1) return [r];
+    if (!via.length) return [];
+    return [{ ...r, channel: via[0], alsoVia: via.slice(1) }];
+  });
+}
 
 export const notificationsRouter = Router();
 notificationsRouter.use(requireAuth);
@@ -30,5 +44,6 @@ notificationsRouter.get('/', ah(async (req, res) => {
     .populate('userId', 'name ign')
     .populate('matchId', 'title map startAt')
     .lean();
-  res.json({ logs: logs.map(serializeLog) });
+  const rows = logs.map(serializeLog);
+  res.json({ logs: whatsappOn() ? rows : withoutWhatsApp(rows) });
 }));

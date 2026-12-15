@@ -57,7 +57,7 @@ export function helpText(user: BotUser | null) {
   ];
   if (user?.role === 'captain') {
     lines.push('', 'Captain:');
-    lines.push('• a schedule photo: adds its matches');
+    lines.push('• a photo: a schedule (adds its matches) or match results (asks the match and position, then fills in the stats)');
     lines.push('• ID 1234567 PASS abc (SLOT 12, M2): sets the room for the next match (or match 2) and alerts the squad');
   }
   return lines.join('\n');

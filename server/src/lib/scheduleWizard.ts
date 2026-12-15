@@ -123,10 +123,10 @@ export function squadScreen(d: ScheduleDraftDoc, members: Member[]): Screen {
   const rows: Button[][] = members.map((m, i) => [btn(`${picked.has(m.id) ? '✅' : '⬜'} ${m.label}`.slice(0, 40), id, 'p', i)]);
   return {
     text: [
-      `👥 Pick ${SQUAD_SIZE} players for ${d.name}`,
+      `👥 Pick up to ${SQUAD_SIZE} players for ${d.name}`,
       `${plan.length} match${plan.length === 1 ? '' : 'es'} on ${dayLabel(d.date)} · ${picked.size}/${SQUAD_SIZE} picked`,
       '',
-      'Tap players to pick or unpick them. The same squad plays every match; you can change it per match in the app.',
+      'Tap players to pick or unpick them. 2 or 3 is fine if you play short. The same squad plays every match; you can change it per match in the app.',
     ].join('\n'),
     buttons: [
       ...rows,
@@ -236,7 +236,7 @@ export async function wizardAction(queue: QueueLike, user: Captain | null, draft
       break;
     }
     case 'ok':
-      if (d.squadIds.length !== SQUAD_SIZE) return { toast: `Pick exactly ${SQUAD_SIZE} players (${d.squadIds.length} picked).` };
+      if (!d.squadIds.length) return { toast: 'Pick at least 1 player, or tap Skip.' };
       return finish(queue, d);
     case 'skip': d.squadIds = [] as unknown as typeof d.squadIds; return finish(queue, d);
     default: return { toast: 'Unknown button' };
@@ -301,7 +301,7 @@ async function finish(queue: QueueLike, d: ScheduleDraftDoc): Promise<{ screen: 
   const { created, batchId } = await createMatchBatch(queue, d.teamId, fresh);
   const squad = d.squadIds.map(String);
   let names: string[] = [];
-  if (squad.length === SQUAD_SIZE) {
+  if (squad.length >= 1) {
     const team = await Team.findById(d.teamId).lean();
     const benched = (team?.memberIds ?? []).map(String).filter((m) => !squad.includes(m));
     await Promise.all(created.map((m) => Squad.findOneAndUpdate(
@@ -338,7 +338,7 @@ export function serializeDraft(d: ScheduleDraftDoc | (ScheduleDraftAttrsLike & R
     slot: x.slot,
     matchCount: (x.schedule as ParsedSchedule).matches.length,
     createdCount: x.matchIds?.length ?? 0,
-    squadPicked: (x.squadIds?.length ?? 0) === SQUAD_SIZE,
+    squadPicked: (x.squadIds?.length ?? 0) > 0,
     firstMatchId: x.matchIds?.[0] ? String(x.matchIds[0]) : null,
     schedule: effectiveSchedule(x),
     createdAt: (x.createdAt as Date).toISOString(),

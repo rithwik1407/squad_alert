@@ -1,9 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { ah } from '../middleware/handlers.js';
 import { User } from '../models/index.js';
 import { config } from '../config.js';
 import { fetchRetry } from '../lib/network.js';
-import { bgmiButton, telegramApi } from '../notifications/telegram.js';
+import { bgmiButton, botToken, telegramApi, withBot } from '../notifications/telegram.js';
 import { markJoining } from '../lib/availability.js';
 import { Match } from '../models/index.js';
 import { respondToInvite } from '../lib/invites.js';
@@ -11,7 +11,8 @@ import { answerChallenge, begunText, doneKeyboard, doneText } from '../lib/chall
 import { challengeByKey } from '../lib/challengeCatalog.js';
 import { ChallengeRun } from '../models/index.js';
 import type { QueueLike } from '../scheduler/queue.js';
-import { firstTime, handleSchedulePhoto, handleUndo, userByTelegram } from '../lib/botSchedule.js';
+import { firstTime, handleSchedulePhoto, handleUndo, refuseReason, userByTelegram } from '../lib/botSchedule.js';
+import { askPhotoKind, photoAction, photoText } from '../lib/botPhotos.js';
 import { helpText, parseCommand, runCommand } from '../lib/botCommands.js';
 import { setDraftMessage, wizardAction, wizardText, type Screen } from '../lib/scheduleWizard.js';
 
@@ -49,7 +50,7 @@ async function tgDownload(fileId: string, mime: string): Promise<string> {
   const info = (await telegramApi('getFile', { file_id: fileId })) as { result?: { file_path?: string } };
   const path = info.result?.file_path;
   if (!path) throw new Error('Telegram did not give the photo. Send it again.');
-  const res = await fetchRetry(`https://api.telegram.org/file/bot${config.telegram.botToken}/${path}`, { timeoutMs: 20_000 });
+  const res = await fetchRetry(`https://api.telegram.org/file/bot${botToken()}/${path}`, { timeoutMs: 20_000 });
   if (!res.ok) throw new Error(`Could not download the photo (${res.status})`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > 6_000_000) throw new Error('That photo is too big. Send a screenshot instead.');
@@ -91,24 +92,58 @@ const clearButtons = (chatId: number | string, messageId: number | null) => mess
   ? tg('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => {})
   : Promise.resolve();
 
-/** Schedule photo from the captain: read it and start the details + squad steps (lib/scheduleWizard.ts). */
-async function onSchedulePhoto(msg: TgMessage, image: { fileId: string; mime: string }) {
-  if (!firstTime(`tg:${msg.chat.id}:${msg.message_id}`)) return;
-  const chatId = msg.chat.id;
-  const user = await userByTelegram(msg.from?.id ?? chatId);
+/** Run the schedule steps for a photo (lib/scheduleWizard.ts). */
+async function runSchedule(chatId: number, replyTo: number | undefined, user: Awaited<ReturnType<typeof userByTelegram>>, getImage: () => Promise<string>) {
   await handleSchedulePhoto({
     queue: getQueue(),
     user,
     channel: 'telegram',
     chatId: String(chatId),
-    getImage: () => tgDownload(image.fileId, image.mime),
+    getImage,
     reply: {
       text: (body) => tg('sendMessage', {
-        chat_id: chatId, text: body, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true,
+        chat_id: chatId, text: body, disable_web_page_preview: true,
+        ...(replyTo ? { reply_to_message_id: replyTo, allow_sending_without_reply: true } : {}),
       }).catch((e) => console.error('[telegram] reply failed:', (e as Error).message)),
-      screen: async (screen, draftId) => setDraftMessage(draftId, await sendScreen(chatId, screen, msg.message_id)),
+      screen: async (screen, draftId) => setDraftMessage(draftId, await sendScreen(chatId, screen, replyTo)),
     },
   });
+}
+
+/** A photo from the captain: ask whether it is a schedule or match results (lib/botPhotos.ts). */
+async function onPhoto(msg: TgMessage, image: { fileId: string; mime: string }) {
+  if (!firstTime(`tg:${msg.chat.id}:${msg.message_id}`)) return;
+  const chatId = msg.chat.id;
+  const user = await userByTelegram(msg.from?.id ?? chatId);
+  const refused = refuseReason(user, 'telegram');
+  if (refused) {
+    await tg('sendMessage', { chat_id: chatId, text: refused.replace('add matches by sending a schedule photo', 'send schedule or results photos'), reply_to_message_id: msg.message_id, allow_sending_without_reply: true }).catch(() => {});
+    return;
+  }
+  await sendScreen(chatId, askPhotoKind(user!, String(chatId), () => tgDownload(image.fileId, image.mime)), msg.message_id);
+}
+
+/** Show a photo-step outcome: edit the tapped message (or send a new one), and run schedule / save steps. */
+async function showPhotoOutcome(chatId: number, messageId: number | null, outcome: Awaited<ReturnType<typeof photoAction>>, user: Awaited<ReturnType<typeof userByTelegram>>) {
+  const put = async (screen: Screen) => {
+    if (messageId) {
+      await tg('editMessageText', { chat_id: chatId, message_id: messageId, text: screen.text.slice(0, 4000), disable_web_page_preview: true, reply_markup: tgKeyboard(screen) })
+        .catch((e) => { if (!/not modified/i.test((e as Error).message)) console.error('[telegram] could not update the photo message:', (e as Error).message); });
+    } else {
+      await sendScreen(chatId, screen);
+    }
+  };
+  if (outcome.kind === 'screen') await put(outcome.screen);
+  else if (outcome.kind === 'toast' && !messageId) await tg('sendMessage', { chat_id: chatId, text: `⚠️ ${outcome.toast}` }).catch(() => {});
+  else if (outcome.kind === 'schedule') {
+    await put({ text: '📅 Schedule photo', buttons: [] });
+    await runSchedule(chatId, undefined, user, outcome.getImage);
+  } else if (outcome.kind === 'save') {
+    await put(outcome.reading);
+    const done = await outcome.save();
+    // A new message, so the captain gets a notification when reading finishes.
+    await sendScreen(chatId, done);
+  }
 }
 
 /** A tap on a wizard button: update the same message in place. */
@@ -144,14 +179,35 @@ async function sendAlertSound(chatId: number | string) {
   }).catch((e) => console.error('[telegram] could not send alert sound:', (e as Error).message));
 }
 
+const secretOk = (req: Request) => !config.telegram.webhookSecret || req.get('x-telegram-bot-api-secret-token') === config.telegram.webhookSecret;
+
 telegramRouter.post('/webhook', ah(async (req, res) => {
-  if (config.telegram.webhookSecret && req.get('x-telegram-bot-api-secret-token') !== config.telegram.webhookSecret) {
-    return res.sendStatus(401);
-  }
+  if (!secretOk(req)) return res.sendStatus(401);
+  await handleUpdate(req, res);
+}));
+
+/** The player bot (TELEGRAM_PLAYER_BOT_TOKEN): same handling, replies go out through that bot, sender = player account. */
+telegramRouter.post('/player-webhook', ah(async (req, res) => {
+  if (!config.telegram.playerBotToken) return res.sendStatus(404);
+  if (!secretOk(req)) return res.sendStatus(401);
+  await withBot('player', () => handleUpdate(req, res));
+}));
+
+async function handleUpdate(req: Request, res: Response) {
   // Inline "I'm joining" button under a match alert.
   const cb = req.body?.callback_query;
   if (cb) {
     res.sendStatus(200);
+    // Photo: schedule or results → match → position.
+    const ph = String(cb.data ?? '').match(/^ph:([a-f0-9]{8}):(\w)(?::(\d+))?$/);
+    if (ph) {
+      const who = await userByTelegram(cb.from?.id ?? cb.message?.chat?.id ?? '');
+      const outcome = await photoAction(getQueue(), who, ph[1], ph[2], ph[3] !== undefined ? Number(ph[3]) : undefined)
+        .catch((e) => ({ kind: 'toast' as const, toast: `⚠️ ${(e as Error).message}` }));
+      await tg('answerCallbackQuery', { callback_query_id: cb.id, ...(outcome.kind === 'toast' ? { text: outcome.toast.slice(0, 190) } : {}) }).catch(() => {});
+      if (cb.message?.chat?.id) await showPhotoOutcome(cb.message.chat.id, cb.message.message_id ?? null, outcome, who);
+      return;
+    }
     // Schedule photo steps: details, squad, confirm.
     const wz = String(cb.data ?? '').match(/^w:([a-f0-9]{24}):(\w+)(?::(\d+))?$/);
     if (wz) { await onWizardButton(cb, wz[1], wz[2], wz[3]); return; }
@@ -218,7 +274,7 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
   if (!chatId) return;
   // A schedule photo (or image file) from the captain adds its matches.
   const image = tgImageOf(msg);
-  if (image) { await onSchedulePhoto(msg, image); return; }
+  if (image) { await onPhoto(msg, image); return; }
   // "/start <code>" from the deep link, "/start@Bot <code>", or the code pasted on its own.
   const m = text.trim().match(/^(?:\/start(?:@\w+)?\s+)?([a-f0-9]{32})$/i);
   if (m) {
@@ -247,6 +303,9 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
     if (!cmd && !isPrivate) return; // don't answer every message in a group
     if (!firstTime(`tg:${chatId}:${msg.message_id}`)) return;
     const who = await userByTelegram(msg.from?.id ?? chatId);
+    // Typed position for a results photo.
+    const typed = photoText(getQueue(), who, String(chatId), text);
+    if (typed) { await showPhotoOutcome(chatId, null, typed, who); return; }
     // Typed answer for a schedule photo (date, name or slot).
     const wiz = await wizardText(who, String(chatId), text).catch(() => null);
     if (wiz) {
@@ -262,7 +321,7 @@ telegramRouter.post('/webhook', ah(async (req, res) => {
       : helpText(who);
     await tg('sendMessage', { chat_id: chatId, text: reply, reply_to_message_id: msg.message_id, allow_sending_without_reply: true, disable_web_page_preview: true }).catch(() => {});
   }
-}));
+}
 
 type Callback = { id: string; from?: { id?: number }; message?: { message_id?: number; chat: { id: number } } };
 
