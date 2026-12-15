@@ -7,6 +7,7 @@ import { isCompleted } from '../lib/matchGroups.js';
 import { didPlay } from '../lib/played.js';
 import { linkToken } from '../lib/codes.js';
 import { config } from '../config.js';
+import { linkBotFor } from '../notifications/telegram.js';
 import bcrypt from 'bcryptjs';
 import { normalizePhone } from '../lib/phone.js';
 import { AVATAR_DATA_MAX, AVATAR_DATA_URL, normalizeAvatarUrl } from '../lib/avatar.js';
@@ -128,9 +129,13 @@ meRouter.post('/test-notification', ah(async (req, res) => {
 
 meRouter.post('/telegram/link', ah(async (req, res) => {
   if (!config.telegram.botUsername) throw badRequest('Telegram bot is not configured on the server');
+  // A player on the captain's own phone links with the player bot (see notifications/telegram.ts).
+  const me = await User.findById(req.user!._id).select('role whatsappNumber telegramChatId').lean();
+  const bot = me ? await linkBotFor(me) : 'main';
+  const botName = bot === 'player' ? config.telegram.playerBotUsername : config.telegram.botUsername;
   const token = linkToken();
   await User.updateOne({ _id: req.user!._id }, { $set: { telegramLinkToken: token } });
-  res.json({ url: `https://t.me/${config.telegram.botUsername}?start=${token}` });
+  res.json({ url: `https://t.me/${botName}?start=${token}`, bot: botName });
 }));
 
 meRouter.delete('/telegram', ah(async (req, res) => {

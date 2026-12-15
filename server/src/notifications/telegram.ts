@@ -16,8 +16,9 @@ export const currentBot = (): BotRole => (botScope.getStore() === 'player' && co
 export const botToken = () => (currentBot() === 'player' ? config.telegram.playerBotToken : config.telegram.botToken);
 
 /**
- * Is this player's Telegram also the captain's? Then their player messages go through the player bot, so the
- * captain's chat only has captain messages. Cached for a minute.
+ * Does this account get its messages from the player bot? Yes when it was linked through the player bot, or when
+ * it is a player sharing the captain's Telegram chat (so the captain's chat only has captain messages).
+ * Cached for a minute.
  */
 const sharedCache = new Map<string, { at: number; shared: boolean }>();
 export async function sharesCaptainChat(r: { id: string; telegramChatId: string | null }): Promise<boolean> {
@@ -25,9 +26,9 @@ export async function sharesCaptainChat(r: { id: string; telegramChatId: string 
   const key = `${r.id}:${r.telegramChatId}`;
   const hit = sharedCache.get(key);
   if (hit && Date.now() - hit.at < 60_000) return hit.shared;
-  const me = await User.findById(r.id).select('role').lean();
-  const shared = me?.role !== 'captain'
-    && Boolean(await User.exists({ _id: { $ne: r.id }, role: 'captain', telegramChatId: r.telegramChatId }));
+  const me = await User.findById(r.id).select('role telegramBot').lean();
+  const shared = me?.role !== 'captain' && (me?.telegramBot === 'player'
+    || Boolean(await User.exists({ _id: { $ne: r.id }, role: 'captain', telegramChatId: r.telegramChatId })));
   sharedCache.set(key, { at: Date.now(), shared });
   return shared;
 }
@@ -129,4 +130,18 @@ export class TelegramProvider implements NotificationProvider {
       return { ok: false, error: (e as Error).message };
     }
   }
+}
+
+/**
+ * Which bot an account should link Telegram with: the player bot for a player who shares the captain's phone
+ * (same WhatsApp number or same Telegram chat), so their player messages stay out of the captain's bot chat.
+ */
+export async function linkBotFor(u: { _id: unknown; role: string; whatsappNumber?: string | null; telegramChatId?: string | null }): Promise<BotRole> {
+  if (!config.telegram.playerBotToken || !config.telegram.playerBotUsername || u.role === 'captain') return 'main';
+  const same = [
+    ...(u.whatsappNumber ? [{ whatsappNumber: u.whatsappNumber }] : []),
+    ...(u.telegramChatId ? [{ telegramChatId: u.telegramChatId }] : []),
+  ];
+  if (!same.length) return 'main';
+  return (await User.exists({ _id: { $ne: u._id }, role: 'captain', $or: same })) ? 'player' : 'main';
 }

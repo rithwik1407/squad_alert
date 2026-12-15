@@ -69,7 +69,7 @@ async function send<T>(method: string, path: string, body?: unknown, timeoutMs?:
 type Session = { user: User; team: Team | null };
 
 export const api = {
-  config: () => request<{ telegramBot: string | null; pushServerReady: boolean; whatsappReady?: boolean; whatsappJoin?: { number: string; text: string } | null; timeZone: string }>('GET', '/config'),
+  config: () => request<{ telegramBot: string | null; telegramPlayerBot?: string | null; pushServerReady: boolean; whatsappReady?: boolean; whatsappJoin?: { number: string; text: string } | null; timeZone: string }>('GET', '/config'),
 
   me: () => request<Session>('GET', '/auth/me'),
   login: (b: { email: string; password: string }) => request<Session>('POST', '/auth/login', b),
@@ -135,7 +135,7 @@ export const api = {
   addFcmToken: (token: string) => request('POST', '/me/fcm-token', { token }),
   removeFcmToken: (token: string) => request('DELETE', '/me/fcm-token', { token }),
   testNotification: () => request<TestNotificationResult>('POST', '/me/test-notification'),
-  telegramLink: () => request<{ url: string }>('POST', '/me/telegram/link'),
+  telegramLink: () => request<{ url: string; bot: string }>('POST', '/me/telegram/link'),
   telegramUnlink: () => request('DELETE', '/me/telegram'),
   myStats: () => request<MyStats>('GET', '/me/stats'),
   teamStats: () => request<TeamStats>('GET', '/me/stats/team'),
