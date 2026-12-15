@@ -1,6 +1,36 @@
 import type { NotificationProvider, NotificationPayload, Recipient, SendResult } from './types.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from '../config.js';
 import { fetchRetry } from '../lib/network.js';
+import { User } from '../models/index.js';
+
+/**
+ * Two bots: the main one, and an optional player bot (TELEGRAM_PLAYER_BOT_TOKEN) for player messages on a chat
+ * that is also the captain's. Code running inside withBot('player', ...) talks through the player bot: its
+ * webhook handler, and sends to that shared chat.
+ */
+export type BotRole = 'main' | 'player';
+const botScope = new AsyncLocalStorage<BotRole>();
+export const withBot = <T>(role: BotRole, fn: () => Promise<T>) => botScope.run(role, fn);
+export const currentBot = (): BotRole => (botScope.getStore() === 'player' && config.telegram.playerBotToken ? 'player' : 'main');
+export const botToken = () => (currentBot() === 'player' ? config.telegram.playerBotToken : config.telegram.botToken);
+
+/**
+ * Is this player's Telegram also the captain's? Then their player messages go through the player bot, so the
+ * captain's chat only has captain messages. Cached for a minute.
+ */
+const sharedCache = new Map<string, { at: number; shared: boolean }>();
+export async function sharesCaptainChat(r: { id: string; telegramChatId: string | null }): Promise<boolean> {
+  if (!config.telegram.playerBotToken || !r.telegramChatId) return false;
+  const key = `${r.id}:${r.telegramChatId}`;
+  const hit = sharedCache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.shared;
+  const me = await User.findById(r.id).select('role').lean();
+  const shared = me?.role !== 'captain'
+    && Boolean(await User.exists({ _id: { $ne: r.id }, role: 'captain', telegramChatId: r.telegramChatId }));
+  sharedCache.set(key, { at: Date.now(), shared });
+  return shared;
+}
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
@@ -21,7 +51,7 @@ export class TelegramError extends Error {
 
 export async function telegramApi(method: string, body: unknown) {
   // Network hiccups are retried; Telegram's own answers (errors, flood limits) are not.
-  const res = await fetchRetry(`https://api.telegram.org/bot${config.telegram.botToken}/${method}`, {
+  const res = await fetchRetry(`https://api.telegram.org/bot${botToken()}/${method}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -65,7 +95,7 @@ export class TelegramProvider implements NotificationProvider {
   async send(r: Recipient, p: NotificationPayload): Promise<SendResult> {
     const url = new URL(p.url, config.clientUrl).toString();
     try {
-      await sendWithRetry({
+      const body = {
         chat_id: r.telegramChatId,
         text: `🎮 <b>${esc(p.title)}</b>\n${copyableRoom(esc(p.body))}`,
         parse_mode: 'HTML',
@@ -79,7 +109,14 @@ export class TelegramProvider implements NotificationProvider {
           // Room ID alerts and updates: jump straight into the game.
           ...(p.tag.startsWith('match-') ? [bgmiButton(p.matchId)] : [])],
         },
-      });
+      };
+      // A player sharing the captain's chat gets it from the player bot; if they never pressed Start there,
+      // Telegram refuses, so fall back to the main bot rather than losing the alert.
+      if (await sharesCaptainChat(r).catch(() => false)) {
+        try { await withBot('player', () => sendWithRetry(body)); return { ok: true }; }
+        catch (e) { console.warn(`[telegram] player bot could not reach ${r.ign || r.name} (${(e as Error).message}); using the main bot`); }
+      }
+      await sendWithRetry(body);
       return { ok: true };
     } catch (e) {
       if (isGoneChat(e)) {

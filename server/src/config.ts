@@ -60,6 +60,12 @@ export const config = {
     botToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
     botUsername: process.env.TELEGRAM_BOT_USERNAME ?? '',
     webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET ?? '',
+    /**
+     * Optional second bot for player messages on a Telegram chat that is also the captain's (the admin who also
+     * plays, e.g. admin + Bittu on one phone). Captain messages stay on the main bot, that player's on this one.
+     */
+    playerBotToken: process.env.TELEGRAM_PLAYER_BOT_TOKEN ?? '',
+    playerBotUsername: process.env.TELEGRAM_PLAYER_BOT_USERNAME ?? '',
   },
   /**
    * WhatsApp through Twilio (used instead of Meta's Cloud API when TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are set).

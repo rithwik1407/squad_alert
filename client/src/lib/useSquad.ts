@@ -23,5 +23,6 @@ export function useSquadSelection(initial: string[] | undefined, key: string) {
     return true;
   }, [setSelected]);
 
-  return { selected, setSelected, toggle, full: selected.length === SQUAD_SIZE };
+  // full: all 4 picked (the rest show as bench). ready: at least 1, since the team can play short (2/4, 3/4).
+  return { selected, setSelected, toggle, full: selected.length === SQUAD_SIZE, ready: selected.length >= 1 };
 }

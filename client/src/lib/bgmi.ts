@@ -12,14 +12,20 @@ export function platform(ua = typeof navigator === 'undefined' ? '' : navigator.
 /** Only Android lets a web page launch another app by its package. iPhone and computers get no button. */
 export const canOpenBgmi = (p: Platform = platform()) => p === 'android';
 
+/** The small Android helper app (android-launcher/) that opens BGMI. Built by GitHub Actions. */
+export const LAUNCHER_PACKAGE = 'gg.rare.squadsync.bgmi';
+export const LAUNCHER_APK_URL = import.meta.env.VITE_BGMI_LAUNCHER_URL
+  || 'https://github.com/rithwik1407/squad_alert/releases/download/bgmi-launcher/squadsync-bgmi-launcher.apk';
+
 /**
- * Android intent that launches BGMI itself. It never goes to the Play Store: if Android can't start the game from a
- * link, it comes back to `backTo` (our page) with ?nolaunch=1, where we say the ID is copied.
+ * Chrome won't start another app from a web page by its package (that is why the old button reopened SquadSync).
+ * It does open an app that accepts a link, so the button opens our helper (squadsync-bgmi://open), which starts
+ * BGMI. Without the helper Android comes back to `backTo` with ?nolaunch=1, where we offer it. Never the Play Store.
  */
 export function bgmiLink(backTo = typeof location === 'undefined' ? '/' : location.href) {
   const back = new URL(backTo, typeof location === 'undefined' ? 'https://localhost' : location.origin);
   back.searchParams.set('nolaunch', '1');
-  return `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${BGMI_PACKAGE};S.browser_fallback_url=${encodeURIComponent(back.toString())};end`;
+  return `intent://open#Intent;scheme=squadsync-bgmi;package=${LAUNCHER_PACKAGE};S.browser_fallback_url=${encodeURIComponent(back.toString())};end`;
 }
 
 /** Copy (best effort) then open BGMI. Must run inside a tap so the browser allows both. */

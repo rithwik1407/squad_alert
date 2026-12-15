@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SquadSync BGMI launcher: the only thing it does is open BGMI.
+  Chrome won't let a web page start another app directly, but it will open an app that accepts a link. The
+  SquadSync "Copy ID & open BGMI" button opens squadsync-bgmi://open, this app receives it and starts BGMI.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 11+: allowed to look up BGMI to start it. -->
+    <queries>
+        <package android:name="com.pubg.imobile" />
+    </queries>
+
+    <application
+        android:label="Open BGMI"
+        android:icon="@android:drawable/ic_media_play"
+        android:allowBackup="false">
+
+        <activity
+            android:name=".LaunchBgmiActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+
+            <!-- Tapping the "Open BGMI" icon also just opens the game. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- From SquadSync in the browser: squadsync-bgmi://open -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="squadsync-bgmi" android:host="open" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -42,7 +42,7 @@ export default function SquadSelect() {
       qc.invalidateQueries({ queryKey: ['matches'] });
       if (confirm) {
         celebrate();
-        toast.success(`Squad confirmed. ${SQUAD_SIZE} players get pinged at ${timeIST(m!.notifyAt)}.`);
+        toast.success(`Squad confirmed. ${sel.selected.length} player${sel.selected.length === 1 ? '' : 's'} get pinged at ${timeIST(m!.notifyAt)}.`);
       } else toast.info('Draft saved');
     } catch (e) {
       toast.error(e);
@@ -56,11 +56,11 @@ export default function SquadSelect() {
       <Link to={`/matches/${m.id}`} className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-white"><ArrowLeft className="h-4 w-4" aria-hidden />Match</Link>
       <PageHeader eyebrow={`${mapLabel(m.map)} · ${relativeDay(m.startAt)} · ${timeIST(m.startAt)}`} title={`Squad · ${m.title}`}
         action={locked ? <LockBadge className="text-sm" /> : undefined}>
-        Tap to pick exactly {SQUAD_SIZE}. Everyone else sits on the bench and gets no alert.
+        Tap to pick up to {SQUAD_SIZE} (2 or 3 is fine if you play short). Everyone else sits on the bench and gets no alert.
       </PageHeader>
 
-      {members.length < SQUAD_SIZE ? (
-        <Card><EmptyState title="Not enough players" text={`You need at least ${SQUAD_SIZE} players on the team. New players register on the sign-in page and the admin approves them.`} /></Card>
+      {members.length === 0 ? (
+        <Card><EmptyState title="Not enough players" text="You need players on the team first. New players register on the sign-in page and the admin approves them." /></Card>
       ) : (
         <>
           {/* Lineup: the 4 squad slots fill left to right as players are picked. */}
@@ -119,8 +119,8 @@ export default function SquadSelect() {
           </div>
           {!locked && (
             <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => save(false)} disabled={!sel.full || saving}>Save draft</Button>
-              <Button onClick={() => save(true)} loading={saving} disabled={!sel.full || (!dirty && m.squad?.confirmed)}
+              <Button variant="ghost" onClick={() => save(false)} disabled={!sel.ready || saving}>Save draft</Button>
+              <Button onClick={() => save(true)} loading={saving} disabled={!sel.ready || (!dirty && m.squad?.confirmed)}
                 icon={<ShieldCheck className="h-4 w-4" aria-hidden />}>
                 {m.squad?.confirmed && !dirty ? 'Confirmed' : 'Confirm squad'}
               </Button>

@@ -3,6 +3,7 @@ import type { QueueLike } from '../scheduler/queue.js';
 import { NotScheduleError, readSchedule } from './schedule.js';
 import { undoBatch } from './scheduleImport.js';
 import { networkReason } from './network.js';
+import { currentBot } from '../notifications/telegram.js';
 import { startDraft, type Screen } from './scheduleWizard.js';
 
 /**
@@ -103,8 +104,9 @@ export function pickAccount<T extends { role?: string | null }>(users: T[], pref
   return users.find((u) => (prefer === 'captain' ? u.role === 'captain' : u.role !== 'captain')) ?? users[0];
 }
 
+/** On the player bot (TELEGRAM_PLAYER_BOT_TOKEN) the sender is always the player account. */
 export const userByTelegram = async (chatId: string | number, prefer: Prefer = 'captain') =>
-  pickAccount(await User.find({ telegramChatId: String(chatId) }).lean(), prefer);
+  pickAccount(await User.find({ telegramChatId: String(chatId) }).lean(), currentBot() === 'player' ? 'player' : prefer);
 
 export const userByWhatsApp = async (from: string, prefer: Prefer = 'captain') =>
   pickAccount(await User.find({ whatsappNumber: from.replace(/\D/g, '') }).lean(), prefer);

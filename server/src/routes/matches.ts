@@ -11,24 +11,23 @@ import { badRequest, locked, notFound } from '../lib/errors.js';
 import { serializeMatch, type LogSummary } from '../lib/serialize.js';
 import { markJoining } from '../lib/availability.js';
 import { enqueueImmediate, removeMatchJob, scheduleResults, sendResultsNow, upsertMatchJob, type QueueLike } from '../scheduler/queue.js';
-import { readScorecardWithPlacement, scorecardReaderReady } from '../lib/scorecard.js';
+import { scorecardReaderReady } from '../lib/scorecard.js';
 import { getScorecardJob, startScorecardJob } from '../lib/scorecardJobs.js';
 import { readSchedule } from '../lib/schedule.js';
 import { createMatchBatch } from '../lib/scheduleImport.js';
 import { serializeDraft } from '../lib/scheduleWizard.js';
 import { shareSlot as shareSlotFor } from '../lib/roomUpdate.js';
 import { saveScorecardStats } from '../lib/matchStats.js';
-import { matchPlayer, scoreMvp } from '../lib/mvp.js';
+import { applyResultsImage, RESULTS_DELAY_MS } from '../lib/results.js';
+import { scoreMvp } from '../lib/mvp.js';
 import { deleteMatchData } from '../lib/deleteMatches.js';
 import { buildCalendarDays, isMonthKey, monthRange, PLACEMENT_POINTS, POINTS_PER_KILL } from '../lib/calendar.js';
 import { dayKey } from '../lib/dailySummary.js';
 import { config } from '../config.js';
 import { batchSlotTargets, isCompleted } from '../lib/matchGroups.js';
 import { touchTeam } from '../lib/liveSync.js';
-import { type GuestStat } from '../lib/played.js';
 
 /** Stats from a screenshot go out to players this long after reading, unless the admin hits Save first. */
-const RESULTS_DELAY_MS = 5 * 60_000;
 
 /** How long after its start an unfinished match stays on the Upcoming tab (as live) before moving to History. */
 const LIVE_WINDOW_MS = 12 * 3600_000;
@@ -413,7 +412,8 @@ export function matchesRouter(getQueue: () => QueueLike) {
   }));
 
   const squadBody = z.object({
-    selectedIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).length(SQUAD_SIZE, `Pick exactly ${SQUAD_SIZE} players`),
+    // 1 to 4: the team can play short (2/4, 3/4).
+    selectedIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).min(1, 'Pick at least 1 player').max(SQUAD_SIZE, `Pick up to ${SQUAD_SIZE} players`),
     confirm: z.boolean().default(false),
   });
 
@@ -425,7 +425,7 @@ export function matchesRouter(getQueue: () => QueueLike) {
     const team = await Team.findById(match.teamId).lean();
     const members = (team?.memberIds ?? []).map(String);
     const unique = [...new Set(body.selectedIds)];
-    if (unique.length !== SQUAD_SIZE) throw badRequest('Players must be different');
+    if (unique.length !== body.selectedIds.length) throw badRequest('Players must be different');
     if (!unique.every((id) => members.includes(id))) throw badRequest('Only team members can be picked');
     const benched = members.filter((m) => !unique.includes(m));
     const squad = await Squad.findOneAndUpdate(
@@ -526,42 +526,11 @@ export function matchesRouter(getQueue: () => QueueLike) {
     if (!hasStarted(match)) throw badRequest('Stats open once the match has started');
     if (!scorecardReaderReady()) throw badRequest('Screenshot reading is not set up (GEMINI_API_KEY is missing on the server). Type the numbers in instead.');
     const matchId = String(match._id);
-    const teamId = match.teamId;
     const uploaderId = req.user!._id;
     const jobId = startScorecardJob(matchId, async () => {
-      const { rows, placement } = await readScorecardWithPlacement(image);
-      // Keep the screenshot so the team can open it again later, and take the position from it.
-      await MatchScreenshot.updateOne({ matchId }, { $set: { image, uploadedBy: uploaderId } }, { upsert: true });
-      if (placement) await Match.updateOne({ _id: matchId }, { $set: { placement } });
-      const team = await Team.findById(teamId).lean();
-      const squad = await Squad.findOne({ matchId }).lean();
-      const memberIds = [...new Set([...(squad?.selectedIds ?? []), ...(team?.memberIds ?? [])].map(String))];
-      const users = await User.find({ _id: { $in: memberIds } }).select('name ign').lean();
-      const players = users.map((u) => ({ id: String(u._id), ign: u.ign, name: u.name }));
-      const taken = new Set<string>();
-      const matched = rows.map((r) => {
-        const p = matchPlayer(r.name, players.filter((x) => !taken.has(x.id)));
-        if (p) taken.add(p.id);
-        return { ...r, userId: p?.id ?? null };
-      });
-      // Names that aren't on our team are outside players: keep them on this match's results only
-      // (never a user, a Stats row or a roster spot). The admin can still say one of them is a teammate.
-      const guests: GuestStat[] = matched.filter((r) => !r.userId).slice(0, 8).map((r) => ({
-        name: r.name.slice(0, 40), kills: r.finishes, damage: r.damage, survivalMin: r.survivedMin, assists: r.assists,
-      }));
-      await Match.updateOne({ _id: matchId }, { $set: { guests } });
-      // Save right away so the numbers land even if the admin left the page while it was reading.
-      await saveScorecardStats(matchId, matched.filter((r) => r.userId).map((r) => ({
-        userId: r.userId!, kills: r.finishes, damage: r.damage, survivalMin: r.survivedMin, assists: r.assists,
-      })));
-      // Uploading the results screenshot means the match is over.
-      await finish(matchId);
-      // The stats landed after the upload request ended, so tell teammates' apps to refresh.
-      await touchTeam(teamId);
-      // Each player gets their own stats in a few minutes (time for the admin to correct a misread number).
-      await scheduleResults(getQueue(), matchId, RESULTS_DELAY_MS)
-        .catch((e) => console.error('[results] could not queue stats alerts:', (e as Error).message));
-      return { rows: matched, placement };
+      // Same save as a results photo sent to the Telegram bot (lib/results.ts).
+      const { rows, placement } = await applyResultsImage({ queue: getQueue(), matchId, image, uploaderId });
+      return { rows, placement };
     });
     res.status(202).json({ jobId });
   }));

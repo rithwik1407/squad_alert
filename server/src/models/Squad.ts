@@ -6,7 +6,8 @@ const squadSchema = new Schema(
     matchId: { type: Schema.Types.ObjectId, ref: 'Match', required: true, unique: true },
     selectedIds: {
       type: [{ type: Schema.Types.ObjectId, ref: 'User' }],
-      validate: { validator: (v: unknown[]) => v.length === SQUAD_SIZE, message: `Pick exactly ${SQUAD_SIZE} players` },
+      // 1 to 4 players: a squad can play short (2/4, 3/4).
+      validate: { validator: (v: unknown[]) => v.length >= 1 && v.length <= SQUAD_SIZE, message: `Pick 1 to ${SQUAD_SIZE} players` },
     },
     benchedId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     confirmed: { type: Boolean, default: false },
