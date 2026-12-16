@@ -30,7 +30,7 @@ export interface User {
   telegramBot?: 'main' | 'player';
   whatsappLinked?: boolean;
   pushEnabled: boolean;
-  notifyPrefs: { push: boolean; telegram: boolean; whatsapp: boolean };
+  notifyPrefs: { push: boolean; telegram: boolean; whatsapp: boolean; chat?: boolean };
 }
 
 export interface Member {

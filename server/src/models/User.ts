@@ -7,6 +7,8 @@ const notifyPrefsSchema = new Schema(
     push: { type: Boolean, default: true },
     telegram: { type: Boolean, default: true },
     whatsapp: { type: Boolean, default: true },
+    /** Team chat messages as notifications. */
+    chat: { type: Boolean, default: true },
   },
   { _id: false },
 );

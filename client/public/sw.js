@@ -39,6 +39,27 @@ self.addEventListener('push', (e) => {
   try { payload = e.data ? e.data.json() : {}; } catch { payload = { data: { title: 'SquadSync', body: e.data && e.data.text() } }; }
   const d = payload.data || payload.notification || {};
   const title = d.title || 'SquadSync';
+  // Team chat: a normal message notification (sender + text), no alarm, and none while SquadSync is on screen.
+  if (d.kind === 'chat') {
+    e.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+        if (wins.some((w) => w.visibilityState === 'visible')) return undefined;
+        return self.registration.showNotification(title, {
+          body: d.body || '',
+          icon: '/icons/rare-icon-192.png',
+          badge: '/icons/badge-96.png',
+          tag: d.tag || 'chat',
+          renotify: true,
+          requireInteraction: false,
+          silent: false,
+          vibrate: [120, 60, 120],
+          data: { url: d.url || '/?chat=1' },
+          actions: [{ action: 'open', title: 'Reply' }],
+        });
+      }),
+    );
+    return;
+  }
   // If SquadSync is open on screen, the page plays the louder SquadSync alert sound too.
   const ring = self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     .then((wins) => wins.forEach((w) => w.postMessage({ type: 'squadsync-alert', title, body: d.body || '' })))
