@@ -7,6 +7,7 @@ import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { HHMM, isChatOpen } from '../lib/chatHours.js';
 import { formatDateTimeIST, formatTimeIST } from '../lib/time.js';
 import { config } from '../config.js';
+import { notifyChat } from '../lib/chatNotify.js';
 
 /**
  * Team group chat. Clients poll (no websockets) because the web app reaches the API
@@ -112,6 +113,8 @@ chatRouter.post('/', ah(async (req, res) => {
   const m = await ChatMessage.create({ teamId, userId: req.user!._id, text });
   const [msg] = await serializeMessages([m.toObject()], me);
   res.status(201).json({ message: msg });
+  // Everyone else on the team gets a notification: sender's name and the message.
+  void notifyChat(String(teamId), me, req.user!.ign || req.user!.name, text);
 }));
 
 /* ---------- Admin controls ---------- */

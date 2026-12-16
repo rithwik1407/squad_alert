@@ -104,6 +104,15 @@ function useNow(active: boolean, every = 1000) {
 export function TeamChat() {
   const { user, team } = useAuth();
   const [open, setOpen] = useState(false);
+  // Opened from a chat notification (/?chat=1): open the chat and tidy the address.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('chat') !== '1') return;
+    setOpen(true);
+    p.delete('chat');
+    const q = p.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`);
+  }, []);
   const uid = user?._id ?? '';
   const [seen, setSeen] = useState(() => (uid ? readSeen(uid) : ''));
 
