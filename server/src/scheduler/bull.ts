@@ -10,6 +10,12 @@ export function getQueue(): QueueLike {
   return queue as unknown as QueueLike;
 }
 
+/** The real BullMQ queue, for the ops check (job counts, failed jobs, Redis ping). */
+export function getBullQueue(): Queue<NotifyJobData> {
+  getQueue();
+  return queue!;
+}
+
 export async function closeQueue() {
   await queue?.close();
   queue = null;
