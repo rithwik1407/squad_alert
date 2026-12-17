@@ -48,6 +48,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
+  // Remember this player's photo on the phone: the opening RARE intro shows it faintly behind the logo.
+  const avatar = q.data?.user.avatar;
+  useEffect(() => {
+    if (q.data === undefined) return;
+    try {
+      if (avatar && avatar.length < 120_000) localStorage.setItem('squadsync-intro-dp', avatar);
+      else localStorage.removeItem('squadsync-intro-dp');
+    } catch { /* storage full or blocked: the intro just shows the logo */ }
+  }, [avatar, q.data]);
+
   const value: AuthState = {
     user: q.data?.user ?? null,
     team: q.data?.team ?? null,
@@ -57,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh,
     setSession: (s) => qc.setQueryData(['session'], s),
     logout: async () => {
+      try { localStorage.removeItem('squadsync-intro-dp'); } catch { /* ignore */ }
       // Ask the server to drop the auth cookie (one retry in case the API was waking up).
       await api.logout().catch(() => api.logout()).catch(() => {});
       await qc.cancelQueries();
