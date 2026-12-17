@@ -40,11 +40,9 @@ export function createApp(getQueue: () => QueueLike) {
   // API responses are per-user (auth cookie), so never let a browser or proxy cache them.
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-  const startedAt = Date.now();
   app.get('/api/health', (_req, res) => {
-    if (Date.now() - startedAt > 3 * 60_000) {
-      return res.status(500).json({ ok: false, error: 'Sentinel test: broken release' });
-    }
+    res.json({ ok: true, db: mongoose.connection.readyState === 1 ? 'up' : 'down', time: new Date().toISOString() });
+  });
 
   // Tiny keep-awake endpoint for an uptime pinger (no DB work, no body).
   app.get('/api/ping', (_req, res) => res.type('text/plain').send('pong'));
