@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { installErrorBuffer, setWorker } from './lib/opsLog.js';
 import { connectDb } from './lib/db.js';
 import { createApp } from './app.js';
 import { closeQueue, getQueue } from './scheduler/bull.js';
@@ -27,6 +28,8 @@ async function connectWithRetry() {
 }
 
 async function main() {
+  // Remember recent error lines for the Sentinel ops check (/api/ops/health).
+  installErrorBuffer();
   const app = createApp(getQueue);
   // Listen first so Render's health check and the Vercel proxy always get an answer.
   const server = app.listen(config.port, () => console.log(`[api] listening on :${config.port}`));
@@ -59,6 +62,7 @@ async function main() {
   // sweep for alerts that came due while the instance was asleep.
   const inline = config.runWorkerInApi;
   const worker = inline ? startWorker() : null;
+  setWorker(worker);
   const stopCatchup = inline ? startCatchupLoop(getQueue(), undefined, 60_000, config.catchupGraceMin) : null;
   // Nightly Telegram team summary (runs with the worker so a split API/worker setup sends it once from the worker).
   const stopSummary = inline ? startDailySummaryLoop() : null;

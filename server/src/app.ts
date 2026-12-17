@@ -20,6 +20,7 @@ import { invitesRouter } from './routes/invites.js';
 import { challengesRouter } from './routes/challenges.js';
 import { aiRouter } from './routes/ai.js';
 import { inboxRouter } from './routes/inbox.js';
+import { opsRouter } from './routes/ops.js';
 import type { QueueLike } from './scheduler/queue.js';
 import { bumpOnWrite } from './lib/liveSync.js';
 
@@ -77,6 +78,7 @@ export function createApp(getQueue: () => QueueLike) {
   app.use('/api/chat', chatRouter);
   app.use('/api/scrims', scrimsRouter);
   app.use('/api/cron', cronRouter);
+  app.use('/api/ops', opsRouter());
   app.use('/api/invites', invitesRouter);
   app.use('/api/challenges', challengesRouter);
   app.use('/api/ai', aiRouter(getQueue));

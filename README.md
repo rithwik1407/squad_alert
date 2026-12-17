@@ -188,6 +188,20 @@ Players link Telegram from **Settings → Link Telegram**, which opens `t.me/<bo
 **Push on phones**: Android Chrome works from the browser. On iPhone (iOS 16.4+), players must **Add to Home Screen** first,
 then open SquadSync from the icon and enable push in Settings. Telegram covers anyone who can't.
 
+## Monitoring with Sentinel
+
+[Sentinel](https://github.com/rithwik1407/sentinal_ai) (an AI SRE agent) can watch this app and fix common problems.
+It uses three ops URLs, protected by `CRON_SECRET` (sent as an `x-ops-key` header):
+
+| URL | What it does |
+|---|---|
+| `GET /api/ops/health` | MongoDB, Redis, alert queue (waiting/failed jobs), alert worker, Telegram webhook and the last error lines |
+| `POST /api/ops/retry-failed` | Retries alert jobs that failed in the last 24 hours |
+| `POST /api/ops/telegram-webhook` | Sets the Telegram webhooks again, the same as on startup |
+
+Copy `CRON_SECRET` from Render (Environment tab) into Sentinel's `backend/.env` as `SQUADSYNC_OPS_KEY`.
+Nothing on these URLs shows tokens or player data.
+
 ## WhatsApp setup (Meta Cloud API)
 
 1. Go to developers.facebook.com, log in, then **My Apps → Create app**. Choose type **Business** (or "Other → Business") and create it.
