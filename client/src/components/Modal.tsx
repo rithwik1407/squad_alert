@@ -1,53 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { Dialog, DialogContent } from './ui/dialog';
 import { Button } from './ui';
 import { setScrollLocked } from '@/lib/smoothScroll';
 
 /**
- * One pop-up shell for the whole app. It is portalled to <body> so a transformed parent (page transitions,
- * motion cards) can never shift it, it scrolls inside itself when taller than the screen, and it keeps clear
- * of the notch / home bar. On phones it sits at the bottom like a sheet; on wider screens it is centred.
+ * One pop-up shell for the whole app, on Radix Dialog (shadcn/ui): focus is trapped and handed back, Esc and
+ * outside taps close it, screen readers get a proper dialog. On phones it slides up from the bottom like a
+ * sheet; on wider screens it is centred. It scrolls inside itself when taller than the screen.
  */
 export function Modal({ open, onClose, labelledBy, children }: {
   open: boolean; onClose: () => void; labelledBy?: string; children: ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     setScrollLocked(true);
-    window.addEventListener('keydown', onKey);
-    return () => { document.body.style.overflow = prev; setScrollLocked(false); window.removeEventListener('keydown', onKey); };
-  }, [open, onClose]);
+    return () => setScrollLocked(false);
+  }, [open]);
 
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="modal"
-          role="dialog" aria-modal="true" aria-labelledby={labelledBy}
-          data-lenis-prevent
-          className="fixed inset-0 z-[90] overflow-y-auto overscroll-contain bg-black/70"
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }}
-          onClick={onClose}
-        >
-          <div className="flex min-h-full items-end justify-center sm:items-center"
-            style={{ padding: 'max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom))' }}>
-            <motion.div
-              className="glass w-full max-w-sm rounded-2xl bg-ink-900 p-5"
-              initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24, transition: { duration: 0.15 } }}
-              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {children}
-            </motion.div>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body,
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent hideClose aria-labelledby={labelledBy} aria-describedby={undefined}>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }
 

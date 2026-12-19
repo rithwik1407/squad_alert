@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { LiveDot } from './LiveDot';
 import { scrollTopNow } from '@/lib/smoothScroll';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Bell, BookUser, CalendarClock, CalendarDays, Home, LogOut, Medal, Settings, Sparkles, Users, BarChart3 } from 'lucide-react';
@@ -24,7 +25,7 @@ export function Layout() {
     if (navType !== 'POP') scrollTopNow();
   }, [loc.pathname, navType]);
   // Teammates' changes (slots, results, squads, check-ins) show up without a refresh.
-  useLiveSync(Boolean(team));
+  const live = useLiveSync(Boolean(team));
   const { requests } = useJoinRequests();
   const wide = loc.pathname === '/ai';
   // A Squad AI answer finished while you were on another page.
@@ -92,6 +93,7 @@ export function Layout() {
             <div className="relative min-w-0">
               <p className="font-display text-[10px] font-bold uppercase tracking-[0.24em] text-ember-400">Team</p>
               <p className="truncate font-display text-lg font-bold uppercase leading-tight text-white">{team.name}</p>
+              <LiveDot live={live} className="mt-1" />
             </div>
           </div>
         )}
@@ -133,7 +135,7 @@ export function Layout() {
       <div data-topbar className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.05] bg-ink-950/90 px-4 py-3 backdrop-blur-md lg:hidden" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <Logo compact />
         <div className="flex items-center gap-2">
-          {team && <span className="font-display text-sm font-bold tracking-wider text-zinc-300">{team.name}</span>}
+          {team && <span className="flex min-w-0 flex-col items-end leading-none"><span className="max-w-[7.5rem] truncate whitespace-nowrap font-display text-sm font-bold tracking-wider text-zinc-300">{team.name}</span><LiveDot live={live} className="mt-1 text-[9px]" /></span>}
           {/* Squad AI and Settings live up here so the bottom bar stays at 4-5 tabs. */}
           <NavLink to="/ai" aria-label="Squad AI" className={({ isActive }) => cx('relative grid h-10 w-10 place-items-center rounded-lg transition-colors', isActive ? 'bg-ember-500/15 text-ember-400' : 'text-zinc-400 hover:bg-white/5 hover:text-white')}>
             <Sparkles className="h-5 w-5" aria-hidden />
