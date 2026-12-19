@@ -31,6 +31,8 @@ export interface User {
   whatsappLinked?: boolean;
   pushEnabled: boolean;
   notifyPrefs: { push: boolean; telegram: boolean; whatsapp: boolean; chat?: boolean };
+  /** App accent colour saved on the account ('' = default). */
+  accent?: string;
 }
 
 export interface Member {

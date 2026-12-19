@@ -34,6 +34,8 @@ const userSchema = new Schema(
     telegramBot: { type: String, enum: ['main', 'player'], default: 'main' },
     whatsappNumber: { type: String, default: null },
     notifyPrefs: { type: notifyPrefsSchema, default: () => ({}) },
+    /** App accent colour, so it follows the account to every phone and laptop. '' = default (ember). */
+    accent: { type: String, enum: ['', 'ember', 'cyan', 'lime', 'pink', 'violet', 'red'], default: '' },
   },
   { timestamps: true },
 );

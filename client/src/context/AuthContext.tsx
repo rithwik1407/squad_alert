@@ -1,3 +1,4 @@
+import { ACCENTS, getAccent, setAccent, type AccentId } from '@/lib/accent';
 import { createContext, useCallback, useContext, useEffect, type ReactNode } from 'react';
 import { syncPush } from '@/lib/push';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -47,6 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Once per signed-in user per app open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
+
+  // The accent colour follows the account: apply the one saved on the server (also when another device changes it).
+  const accent = q.data?.user.accent;
+  useEffect(() => {
+    if (accent && ACCENTS.some((a) => a.id === accent) && accent !== getAccent()) setAccent(accent as AccentId);
+  }, [accent]);
 
   // Remember this player's photo on the phone: the opening RARE intro shows it faintly behind the logo.
   const avatar = q.data?.user.avatar;
