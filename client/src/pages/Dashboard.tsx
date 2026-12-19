@@ -2,29 +2,26 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BellRing, CalendarPlus, Check, ChevronRight, Inbox, KeyRound, MapPin, Send, Swords, Target, Trophy } from 'lucide-react';
+import { BellRing, CalendarPlus, Check, ChevronRight, Inbox, Send, Swords, Target, Trophy } from 'lucide-react';
 import { useInbox } from '@/lib/useInbox';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { isTodayIST, relativeDay, timeIST, ago } from '@/lib/time';
-import { list, item, spring } from '@/lib/motion';
+import { isTodayIST, timeIST, ago } from '@/lib/time';
+import { item, spring } from '@/lib/motion';
 import { PickChip } from '@/components/PickChip';
 import { useSquadSelection, SQUAD_SIZE } from '@/lib/useSquad';
 import { useJoinRequests } from '@/lib/useJoinRequests';
 import { celebrate } from '@/lib/confetti';
 import type { Match, Member } from '@/lib/types';
-import { mapLabel } from '@/lib/types';
-import { Avatar, Button, Card, LockBadge, PageHeader, Skeleton, StatusChip, cx } from '@/components/ui';
+import { Avatar, Button, Card, Skeleton, cx } from '@/components/ui';
 import { StatTile } from '@/components/StatsCharts';
-import { FlipCountdown } from '@/components/FlipCountdown';
-import { MatchCard, NotifyChips } from '@/components/MatchCard';
-import { MapArt } from '@/components/MapArt';
 import { EmptyState } from '@/components/EmptyState';
 import { useToast } from '@/components/Toast';
 import { CheckinBoard } from '@/components/CheckinBoard';
 import { WHATSAPP_ENABLED } from '@/lib/features';
 import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
 import { DailyTip } from '@/components/DailyTip';
+import { GreetingBar, MatchRail, NextDrop, TeamReadiness } from '@/components/lobby';
 import { ChallengeHomeCard } from '@/components/Challenges';
 import { BotDraftsCard } from '@/components/BotDraftsCard';
 
@@ -37,124 +34,86 @@ function useUpcoming() {
   return useQuery({ queryKey: ['matches', 'upcoming'], queryFn: () => api.matches('upcoming').then((r) => r.matches), refetchInterval: 20_000 });
 }
 
-function NextMatchHero({ m, captain }: { m: Match; captain?: boolean }) {
+function HeroActions({ m, captain }: { m: Match; captain?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const started = new Date(m.startAt).getTime() <= Date.now();
+  if (!captain) {
+    return (
+      <>
+        <JoinButton m={m} inline />
+        <Link to={`/matches/${m.id}`} className="btn-ghost">Details<ChevronRight className="h-4 w-4" aria-hidden /></Link>
+      </>
+    );
+  }
   return (
-    <Card glow className="overflow-hidden p-0 sm:p-0">
-      <div className="absolute inset-0 opacity-50"><MapArt map={m.map} /></div>
-      <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/85 to-ink-950/30" />
-      <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-center">
-        <div>
-          <p className="eyebrow">{started ? 'In progress' : 'Next match'} · {relativeDay(m.startAt)}</p>
-          <h2 className="mt-1 text-3xl font-bold text-white sm:text-4xl">{m.title}</h2>
-          <p className="mt-1 text-sm text-zinc-300">
-            {mapLabel(m.map)} · <span className="font-semibold text-white">{timeIST(m.startAt)} IST</span> · <span className="capitalize">{m.type}</span>
-          </p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {m.locked && <LockBadge />}
-            <NotifyChips m={m} />
-            {m.drop && <span className="chip bg-white/5 text-zinc-200 ring-1 ring-white/10"><MapPin className="h-3 w-3" aria-hidden />Drop: {m.drop}</span>}
-            {captain && m.squad?.confirmed && (m.locked || m.joining.length > 0) && (
-              <StatusChip status={m.joining.length >= 4 ? 'sent' : 'pending'}>{m.joining.filter((j) => m.squad!.selectedIds.includes(j)).length}/4 joining</StatusChip>
-            )}
-            {captain && !m.squad?.confirmed && Object.keys(m.availability).length > 0 && (
-              <StatusChip status="scheduled">{Object.values(m.availability).filter((v) => v === 'available').length} checked in</StatusChip>
-            )}
-          </div>
-          {!captain && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {m.inSquad ? <StatusChip status="sent">You're in the squad</StatusChip> : <StatusChip status="pending">{m.squad?.confirmed ? 'Not picked this time' : 'Squad not picked yet'}</StatusChip>}
-              <Link to={`/matches/${m.id}`} className="btn-ghost">Details</Link>
-            </div>
-          )}
-          {!captain && <JoinButton m={m} />}
-          {!captain && m.roomId && (
-            <div className="mt-4 inline-flex items-center gap-3 rounded-xl bg-black/40 px-3 py-2 ring-1 ring-ember-400/30">
-              <KeyRound className="h-4 w-4 text-ember-400" aria-hidden />
-              <span className="font-mono text-sm text-white">Room {m.roomId} / Pass {m.roomPassword || '-'}{m.slot ? ` / Slot ${m.slot}` : ''}</span>
-            </div>
-          )}
-          {captain && (
-            <div className="mt-5 flex flex-wrap gap-2">
-              {!m.locked && <Link to={`/matches/${m.id}/squad`} className="btn-primary"><Swords className="h-4 w-4" aria-hidden />Pick squad</Link>}
-              {m.squad?.confirmed && !m.locked && (
-                <Button variant="ghost" icon={<Send className="h-4 w-4" />} onClick={async () => {
-                  try { await api.sendNow(m.id); toast.success('Sending to the 4 now'); setTimeout(() => qc.invalidateQueries({ queryKey: ['matches'] }), 2500); }
-                  catch (e) { toast.error(e); }
-                }}>Send now</Button>
-              )}
-              <Link to={`/matches/${m.id}`} className="btn-ghost">Details</Link>
-            </div>
-          )}
-        </div>
-        {!started && <FlipCountdown target={m.startAt} onZero={() => qc.invalidateQueries({ queryKey: ['matches'] })} />}
-        {started && <StatusChip status="live">Live</StatusChip>}
-      </div>
-    </Card>
+    <>
+      {!m.locked && <Link to={`/matches/${m.id}/squad`} className="btn-primary"><Swords className="h-4 w-4" aria-hidden />{m.squad?.confirmed ? 'Change squad' : 'Pick squad'}</Link>}
+      {m.squad?.confirmed && !m.locked && (
+        <Button variant="ghost" icon={<Send className="h-4 w-4" />} onClick={async () => {
+          try { await api.sendNow(m.id); toast.success('Sending to the squad now'); setTimeout(() => qc.invalidateQueries({ queryKey: ['matches'] }), 2500); }
+          catch (e) { toast.error(e); }
+        }}>Send now</Button>
+      )}
+      <Link to={`/matches/${m.id}`} className="btn-ghost">Details<ChevronRight className="h-4 w-4" aria-hidden /></Link>
+    </>
   );
 }
 
+function PlayerStatus({ m }: { m: Match }) {
+  const tone = m.inSquad ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : 'border-white/10 bg-white/[0.04] text-zinc-300';
+  const text = m.inSquad ? (m.myJoining ? "You're in and the captain knows you're joining" : "You're in the squad for this one")
+    : m.squad?.confirmed ? 'Not picked this time. Stay ready as a sub.' : 'Squad not picked yet. Check in so the captain knows.';
+  return <p className={cx('mb-4 rounded-xl border px-3.5 py-2.5 text-sm font-medium', tone)}>{text}</p>;
+}
+
 function CaptainDashboard() {
-  const { team } = useAuth();
+  const { team, user } = useAuth();
+  const qc = useQueryClient();
   const { requests } = useJoinRequests();
   const q = useUpcoming();
-  const matches = q.data ?? [];
-  const next = matches.find((m) => m.status !== 'cancelled');
-  const today = matches.filter((m) => isTodayIST(m.startAt));
+  const matches = (q.data ?? []).filter((m) => m.status !== 'cancelled');
+  const next = matches[0];
+  const today = matches.filter((m) => isTodayIST(m.startAt) && m.id !== next?.id);
+  const later = matches.filter((m) => !isTodayIST(m.startAt) && m.id !== next?.id);
+  const members = team?.members ?? [];
 
   return (
     <div>
-      <PageHeader eyebrow={team?.name ?? 'Admin'} title="Welcome ADMIN" action={
-        <Link to="/matches/new" className="btn-primary"><CalendarPlus className="h-4 w-4" aria-hidden />Schedule</Link>
+      <GreetingBar name={user?.ign ?? 'Admin'} avatar={user?.avatar} role="Admin" action={
+        <Link to="/matches/new" className="btn-primary hidden sm:inline-flex"><CalendarPlus className="h-4 w-4" aria-hidden />Schedule</Link>
       } />
-      <motion.div variants={list} initial="initial" animate="animate" className="space-y-6">
-        <DailyTip />
+      <div className="space-y-7">
         <BotDraftsCard />
         {requests.length > 0 && (
-          <motion.div variants={item}>
-            <Link to="/team" className="group flex items-center justify-between gap-3 rounded-xl bg-ember-500/10 p-3 text-sm ring-1 ring-ember-400/30 hover:bg-ember-500/15">
-              <span className="flex items-center gap-2 text-ember-100">
-                <span className="relative flex h-2 w-2" aria-hidden><span className="absolute inset-0 animate-ping rounded-full bg-ember-400/60" /><span className="relative h-2 w-2 rounded-full bg-ember-400" /></span>
-                <span><span className="font-bold">{requests.length}</span> new {requests.length === 1 ? 'player is' : 'players are'} waiting for your approval</span>
-              </span>
-              <span className="font-semibold text-ember-300 transition-transform group-hover:translate-x-0.5">Review</span>
-            </Link>
-          </motion.div>
+          <Link to="/team" className="group flex items-center justify-between gap-3 rounded-2xl bg-ember-500/10 p-3.5 text-sm ring-1 ring-ember-400/30 hover:bg-ember-500/15">
+            <span className="flex items-center gap-2 text-ember-100">
+              <span className="relative flex h-2 w-2" aria-hidden><span className="absolute inset-0 animate-ping rounded-full bg-ember-400/60" /><span className="relative h-2 w-2 rounded-full bg-ember-400" /></span>
+              <span><span className="font-bold">{requests.length}</span> new {requests.length === 1 ? 'player is' : 'players are'} waiting for approval</span>
+            </span>
+            <span className="font-semibold text-ember-300 transition-transform group-hover:translate-x-0.5">Review</span>
+          </Link>
         )}
-        {q.isLoading ? <Skeleton className="h-56" /> : next ? <NextMatchHero m={next} captain /> : (
-          <Card><EmptyState title="No matches lined up" text="Schedule a scrim and SquadSync will ping your four right before it starts."
+        {q.isLoading ? <Skeleton className="h-[26rem] rounded-[1.4rem]" /> : next ? (
+          <NextDrop m={next} members={members} onZero={() => qc.invalidateQueries({ queryKey: ['matches'] })}>
+            <HeroActions m={next} captain />
+          </NextDrop>
+        ) : (
+          <Card><EmptyState title="No matches lined up" text="Schedule a scrim and SquadSync pings your squad right before it starts."
             action={<Link to="/matches/new" className="btn-primary">Schedule a match</Link>} /></Card>
         )}
 
-        {next && !next.locked && team && <QuickPicker m={next} members={team.members} />}
+        {next && !next.locked && team && <QuickPicker m={next} members={members} />}
 
-        <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-          <section aria-labelledby="today-h" className="min-w-0">
-            <h2 id="today-h" className="mb-3 text-xl font-bold text-white">Today's scrims</h2>
-            {q.isLoading ? <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-24" /></div> : today.length ? (
-              <motion.div variants={list} initial="initial" animate="animate" className="space-y-3">
-                {today.map((m) => <MatchCard key={m.id} m={m} />)}
-              </motion.div>
-            ) : <Card className="text-sm text-zinc-400">Nothing else today. Rest those thumbs.</Card>}
-          </section>
-          <section aria-labelledby="roster-h" className="min-w-0">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 id="roster-h" className="text-xl font-bold text-white">Roster</h2>
-              <Link to="/team" className="text-xs font-semibold text-ember-400 hover:text-ember-300">Manage</Link>
-            </div>
-            <motion.ul variants={list} initial="initial" animate="animate" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
-              {(team?.members ?? []).map((p) => <RosterCard key={p.id} p={p} />)}
-              {team && team.members.length < 5 && (
-                <motion.li variants={item} className="glass border-dashed p-3 text-sm text-zinc-400">
-                  New players register on the sign-in page. The admin approves them from the Team page.
-                </motion.li>
-              )}
-            </motion.ul>
-          </section>
+        <MatchRail title="Tonight" matches={today} empty="Nothing else today. Rest those thumbs."
+          action={<Link to="/matches" className="text-xs font-semibold text-ember-400 hover:text-ember-300">All matches</Link>} />
+        {later.length > 0 && <MatchRail title="Coming up" matches={later.slice(0, 8)} empty="" />}
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <TeamReadiness members={members} />
+          <DailyTip />
         </div>
-      </motion.div>
+        <Link to="/matches/new" className="btn-primary w-full justify-center sm:hidden"><CalendarPlus className="h-4 w-4" aria-hidden />Schedule a match</Link>
+      </div>
     </div>
   );
 }
@@ -223,7 +182,8 @@ function QuickPicker({ m, members }: { m: Match; members: Member[] }) {
 }
 
 function PlayerDashboard() {
-  const { user } = useAuth();
+  const { user, team } = useAuth();
+  const qc = useQueryClient();
   const q = useUpcoming();
   const inboxQ = useInbox();
   const inbox = { isLoading: inboxQ.isLoading, data: inboxQ.data?.items };
@@ -237,85 +197,82 @@ function PlayerDashboard() {
 
   return (
     <div>
-      <PageHeader eyebrow="Player" title={`Welcome, ${user?.ign.replace(/^RARE\s*[|丨]\s*/i, '') ?? ''}`}>Your team's scheduled matches. Tap one to see the details.</PageHeader>
-      <motion.div variants={list} initial="initial" animate="animate" className="flex flex-col gap-6">
-        <DailyTip />
+      <GreetingBar name={user?.ign ?? ''} avatar={user?.avatar} role={team?.name ?? 'Player'} />
+      <div className="flex flex-col gap-7">
         {!user?.pushEnabled && !user?.telegramLinked && !(WHATSAPP_ENABLED && user?.whatsappLinked) && (
-          <Card className="flex flex-wrap items-center justify-between gap-3 border-ember-400/30">
-            <p className="text-sm text-zinc-200"><BellRing className="mr-2 inline h-4 w-4 text-ember-400" aria-hidden />Turn on alerts so you don't miss the lobby.</p>
-            <Link to="/settings" className="btn-primary">Enable alerts</Link>
-          </Card>
+          <Link to="/settings" className="group flex items-center gap-3 rounded-2xl border border-ember-400/30 bg-ember-500/10 p-3.5 text-sm text-ember-100">
+            <BellRing className="h-4 w-4 shrink-0 text-ember-400" aria-hidden />
+            <span className="flex-1">Turn on alerts so you never miss the lobby.</span>
+            <span className="font-semibold text-ember-300 transition-transform group-hover:translate-x-0.5">Enable</span>
+          </Link>
         )}
-        {q.isLoading ? <Skeleton className="h-56" /> : next ? <NextMatchHero m={next} /> : (
+        <motion.div layout className={invitesLive ? 'order-first' : undefined}><PlayClassicCard /></motion.div>
+
+        {q.isLoading ? <Skeleton className="h-[26rem] rounded-[1.4rem]" /> : next ? (
+          <NextDrop m={next} members={team?.members ?? []} onZero={() => qc.invalidateQueries({ queryKey: ['matches'] })}>
+            <div className="w-full"><PlayerStatus m={next} /><div className="flex flex-wrap gap-2"><HeroActions m={next} /></div></div>
+          </NextDrop>
+        ) : (
           <Card><EmptyState title="No matches scheduled" text="When the admin schedules a scrim it shows up here. If you're picked, you'll get pinged before it starts." /></Card>
         )}
 
-        <motion.div layout className={invitesLive ? 'order-first' : undefined}><PlayClassicCard /></motion.div>
-
-        <ChallengeHomeCard />
-
-        <motion.div variants={item} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Link to="/stats?show=played" aria-label="Matches you played: open the list" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember-400/70">
             <StatTile label="Matches" value={stats.data?.totals.matches ?? null} hint={<span className="inline-flex items-center gap-0.5 text-ember-300">View played<ChevronRight className="h-3 w-3" aria-hidden /></span>} icon={<Swords className="h-3.5 w-3.5" aria-hidden />} />
           </Link>
           <StatTile label="Kills" value={stats.data?.totals.kills ?? null} icon={<Target className="h-3.5 w-3.5" aria-hidden />} />
           <StatTile label="MVPs" value={stats.data?.totals.mvps ?? null} icon={<Trophy className="h-3.5 w-3.5" aria-hidden />} />
           <StatTile label="Attendance" value={stats.data?.totals.attendanceOf ? stats.data.totals.attended ?? 0 : null} of={stats.data?.totals.attendanceOf} icon={<Check className="h-3.5 w-3.5" aria-hidden />} />
-        </motion.div>
+        </div>
 
         <CheckinBoard />
+        <MatchRail title="Upcoming" matches={others} empty="No other matches yet." />
+        <ChallengeHomeCard />
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section aria-labelledby="up-h" className="min-w-0">
-            <h2 id="up-h" className="mb-3 text-xl font-bold text-white">Upcoming</h2>
-            {others.length ? (
-              <motion.div variants={list} initial="initial" animate="animate" className="space-y-3">{others.map((m) => <MatchCard key={m.id} m={m} />)}</motion.div>
-            ) : <Card className="text-sm text-zinc-400">No other matches yet.</Card>}
-          </section>
-          <section aria-labelledby="inbox-h" className="min-w-0">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 id="inbox-h" className="text-xl font-bold text-white">Inbox</h2>
-              <Link to="/notifications" className="text-xs font-semibold text-ember-400 hover:text-ember-300">See all</Link>
-            </div>
-            <Card className="p-0 sm:p-0">
-              {inbox.isLoading ? <div className="space-y-2 p-4"><Skeleton className="h-12" /><Skeleton className="h-12" /></div> :
-                inbox.data?.length ? (
-                  <ul className="divide-y divide-white/5">
-                    <AnimatePresence initial={false}>
-                      {inbox.data.slice(0, 5).map((n, i) => (
-                        <motion.li key={n.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0, transition: { delay: i * 0.04, duration: 0.3, ease: [0.22, 1, 0.36, 1] } }}
-                          exit={{ opacity: 0, height: 0, transition: { duration: 0.2 } }}>
-                          <Link to={n.url} className="flex gap-3 p-4 hover:bg-white/[0.03]">
-                            <Inbox className="mt-0.5 h-4 w-4 shrink-0 text-ember-400" aria-hidden />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-white">{n.title}</p>
-                              <p className="truncate text-xs text-zinc-400">{n.body}</p>
-                            </div>
-                            <span className="shrink-0 text-[11px] text-zinc-500">{ago(n.createdAt)}</span>
-                          </Link>
-                        </motion.li>
-                      ))}
-                    </AnimatePresence>
-                  </ul>
-                ) : <p className="p-4 text-sm text-zinc-400">No alerts yet.</p>}
-            </Card>
-          </section>
-        </div>
-      </motion.div>
+        <section aria-labelledby="inbox-h" className="min-w-0">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 id="inbox-h" className="text-xl font-bold uppercase text-white">Inbox</h2>
+            <Link to="/notifications" className="text-xs font-semibold text-ember-400 hover:text-ember-300">See all</Link>
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-900/70">
+            {inbox.isLoading ? <div className="space-y-2 p-4"><Skeleton className="h-12" /><Skeleton className="h-12" /></div> :
+              inbox.data?.length ? (
+                <ul className="divide-y divide-white/5">
+                  <AnimatePresence initial={false}>
+                    {inbox.data.slice(0, 5).map((n, i) => (
+                      <motion.li key={n.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0, transition: { delay: i * 0.04, duration: 0.3, ease: [0.22, 1, 0.36, 1] } }}
+                        exit={{ opacity: 0, height: 0, transition: { duration: 0.2 } }}>
+                        <Link to={n.url} className="flex gap-3 p-4 hover:bg-white/[0.03]">
+                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-ember-500/10"><Inbox className="h-4 w-4 text-ember-400" aria-hidden /></span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold text-white">{n.title}</p>
+                            <p className="truncate text-xs text-zinc-400">{n.body}</p>
+                          </div>
+                          <span className="shrink-0 text-[11px] text-zinc-500">{ago(n.createdAt)}</span>
+                        </Link>
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              ) : <p className="p-4 text-sm text-zinc-400">No alerts yet.</p>}
+          </div>
+        </section>
+        <DailyTip />
+      </div>
     </div>
   );
 }
 
 
-export function JoinButton({ m }: { m: Match }) {
+export function JoinButton({ m, inline }: { m: Match; inline?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   if (m.myJoining) {
-    return <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300"><Check className="h-4 w-4" aria-hidden />Captain knows you're joining</p>;
+    return <p className={cx('inline-flex items-center gap-2 text-sm font-semibold text-emerald-300', !inline && 'mt-4')}><Check className="h-4 w-4" aria-hidden />Captain knows you're joining</p>;
   }
   if (!m.locked) return null;
   return (
-    <div className="mt-4">
+    <div className={inline ? undefined : 'mt-4'}>
       <Button icon={<Check className="h-4 w-4" aria-hidden />} onClick={async () => {
         try {
           await api.joining(m.id);
