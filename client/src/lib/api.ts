@@ -99,6 +99,7 @@ export const api = {
   matchBatch: (id: string) => request<{ matches: { id: string; title: string; startAt: string; slot: string }[] }>('GET', `/matches/${id}/batch`),
   /** Live sync: changes when anything on the team changes. */
   pulse: () => request<{ rev: string }>('GET', '/team/pulse'),
+  liveToken: () => request<{ token: string | null; url: string | null }>('GET', '/live/token'),
   cancelMatch: (id: string) => request<{ match: Match }>('POST', `/matches/${id}/cancel`),
   setStatus: (id: string, status: 'live' | 'done', placement?: number) =>
     request<{ match: Match }>('POST', `/matches/${id}/status`, { status, placement }),
