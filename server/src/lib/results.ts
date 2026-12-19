@@ -7,8 +7,8 @@ import { matchPlayer } from './mvp.js';
 import { touchTeam } from './liveSync.js';
 import type { GuestStat } from './played.js';
 
-/** Players get their own stats this long after the upload (time for the admin to correct a misread number). */
-export const RESULTS_DELAY_MS = 5 * 60_000;
+/** Players get their own stats straight after the upload (the app itself updates for everyone at once). */
+export const RESULTS_DELAY_MS = 0;
 
 export interface AppliedResults {
   rows: (ScorecardRow & { userId: string | null })[];

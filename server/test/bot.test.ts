@@ -60,7 +60,30 @@ describe('parseCommand', () => {
     expect(parseCommand('Room ID 9876543\nPassword 77\nSlot 12\nM2')).toMatchObject({ roomId: '9876543', roomPassword: '77', slot: '12', matchNo: 2 });
   });
 
+  it('reads a whole organiser post from Discord', () => {
+    const post = [
+      'EPIGROTIVE DAILY SCRIMS', 'MAP ~ ERANGEL', 'Match 1', '**ID -**2474654', 'PASS - EG01', 'LAST KICK - 9:16 PM', 'START - 9:18 PM',
+      'TEAMS ARE REQUESTED TO JOIN 2 MINUTES BEFORE THE START TIME', 'POV recording is a must! We may ask for \'Raw Pov\' with the IMEI number anytime.',
+      'NO SS = NO POINTS', '<@&1569013030455349440>', 'https://www.youtube.com/live/dXK-oaoue5c?si=xbtrwEVID4gGZ5pI',
+    ].join('\n');
+    expect(parseCommand(post)).toMatchObject({ kind: 'room', roomId: '2474654', roomPassword: 'EG01', matchNo: 1, startTime: '9:18 PM' });
+  });
+
+  it.each([
+    ['2474654\nEG01', '2474654', 'EG01'],
+    ['2474654 EG01', '2474654', 'EG01'],
+    ['Idp 2534440\nPass EG02', '2534440', 'EG02'],
+    ['IDP:2534440 PWD:77', '2534440', '77'],
+    ['Room id - 1234567, password - rare_1', '1234567', 'rare_1'],
+    ['*ID* 1234567 _PASS_ x9', '1234567', 'x9'],
+    ['2474654', '2474654', undefined],
+  ])('reads room details from %j', (text, roomId, roomPassword) => {
+    expect(parseCommand(text)).toMatchObject({ kind: 'room', roomId, roomPassword });
+  });
+
   it('ignores ordinary chat', () => {
+    expect(parseCommand('gg 12 kills')).toBeNull();
+    expect(parseCommand('lets go 9pm')).toBeNull();
     expect(parseCommand('did you see the 1234 kills')).toBeNull();
     expect(parseCommand('gg bro')).toBeNull();
   });

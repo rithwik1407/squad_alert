@@ -121,7 +121,7 @@ function saveOutcome(queue: QueueLike, key: string, p: Pending, placement: numbe
             ? ours.map((r) => `• ${r.name}: ${r.finishes} kill${r.finishes === 1 ? '' : 's'} · ${Math.round(r.damage)} dmg${r.assists ? ` · ${r.assists} ast` : ''}`)
             : ['No teammate names were found on the screenshot. Check the stats in the app.']),
           '',
-          'The app is updated for everyone. Players get their stats in 5 minutes; fix any number in the app before that.',
+          'The app is updated for everyone and players have been sent their stats. Fix any misread number in the app.',
         ];
         const url = appLink(matchId);
         return { text: lines.join('\n'), buttons: url ? [[{ label: '🖥 Open match', url }]] : [] };

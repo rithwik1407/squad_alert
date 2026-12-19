@@ -25,8 +25,47 @@ export type Command =
   | { kind: 'joining' }
   | { kind: 'invite'; response: 'in' | 'out' }
   | { kind: 'matches' }
-  | { kind: 'room'; roomId: string; roomPassword?: string; slot?: string; matchNo?: number }
+  | { kind: 'room'; roomId: string; roomPassword?: string; slot?: string; matchNo?: number; startTime?: string }
   | { kind: 'help' };
+
+/**
+ * Room details, however they're sent: an organiser's whole Discord post ("**ID -**2474654 / PASS - EG01 / START - 9:18 PM"),
+ * "Idp 2534440 Pass EG02", "ID: 1234567 PASS: rare21", "Room ID 1234567 Password 77 Slot 12 M2",
+ * or just the two values on their own ("2474654" and "EG01" on one or two lines).
+ */
+export function parseRoom(raw: string): Extract<Command, { kind: 'room' }> | null {
+  const t = raw
+    .replace(/https?:\/\/\S+/gi, ' ')            // links (a YouTube ?si= can look like an ID)
+    .replace(/<[@#][&!]?\d+>/g, ' ')              // Discord mentions
+    .replace(/[*~`|>]+|__+|\b_|_\b(?!\w)/g, ' ')  // Discord / WhatsApp bold, italics, quotes (keeps a_b)
+    .replace(/[–—]/g, '-');
+  const sep = String.raw`\s*(?:no\.?|number|#)?\s*[:=\-.]*\s*`;
+  const idRe = new RegExp(String.raw`\b(?:room\s*)?(?:id|idp|i\.d\.?)` + sep + String.raw`(\d{4,12})\b`, 'i');
+  const passRe = new RegExp(String.raw`\b(?:pass\s*code|passcode|password|passwd|pass|pwd|pw|psw|pin)` + sep + String.raw`([A-Za-z0-9@#$&!._\-]{1,30})`, 'i');
+  let roomId: string | undefined;
+  let roomPassword: string | undefined;
+  const id = idRe.exec(t);
+  if (id) {
+    roomId = id[1];
+    // The password that follows this ID (an organiser post can hold more than one room); else any in the message.
+    roomPassword = (passRe.exec(t.slice(id.index + id[0].length)) ?? passRe.exec(t))?.[1];
+  } else {
+    // Just the values: "2474654 EG01", "2474654\nEG01", or a room number alone.
+    const words = t.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 2 && /^\d{5,12}$/.test(words[0]) && /^(?=.*\d)[A-Za-z0-9@#$&!.\-]{1,20}$|^[A-Z]{2,12}$/.test(words[1])) [roomId, roomPassword] = words;
+    else if (words.length === 1 && /^\d{6,12}$/.test(words[0])) roomId = words[0];
+    else return null;
+  }
+  if (!roomId) return null;
+  const slot = /\bslot\s*(?:no\.?)?\s*[:=\-#]?\s*(\d{1,3})\b/i.exec(t);
+  const no = /\b(?:m|match\s*(?:no\.?)?\s*[:\-#]?\s*)(\d{1,2})\b/i.exec(t);
+  // "START - 9:18 PM": picks that night's match by its start time.
+  const start = /\bstart(?:s|ing)?(?:\s*time)?\s*[:\-@]*\s*(\d{1,2})[:.](\d{2})\s*([ap])\.?\s*m\b/i.exec(t);
+  return {
+    kind: 'room', roomId, roomPassword, slot: slot?.[1], matchNo: no ? Number(no[1]) : undefined,
+    startTime: start ? `${Number(start[1])}:${start[2]} ${start[3].toUpperCase()}M` : undefined,
+  };
+}
 
 /** What a chat message asks for, or null when it isn't a command. */
 export function parseCommand(raw: string): Command | null {
@@ -37,14 +76,8 @@ export function parseCommand(raw: string): Command | null {
   if (/^(out|i'?m out|im out|no)$/.test(low)) return { kind: 'invite', response: 'out' };
   if (/^(matches|next|schedule|upcoming|today)$/.test(low)) return { kind: 'matches' };
   if (/^(help|menu|commands|hi|hello|hey)$/.test(low)) return { kind: 'help' };
-  // Room details, as organisers post them: "ID: 1234567 PASS: rare21", "Room ID 1234567 Password 77 Slot 12", "id 123 pw x m2".
-  const id = /\b(?:room\s*)?id\s*[:=\-]?\s*(\d{4,12})\b/i.exec(t);
-  if (id) {
-    const pass = /\b(?:pass(?:word)?|pwd|pw|pass\s*code)\s*[:=\-]?\s*(\S{1,30})/i.exec(t);
-    const slot = /\bslot\s*(?:no\.?)?\s*[:=\-#]?\s*(\d{1,3})\b/i.exec(t);
-    const no = /\b(?:m|match\s*)(\d{1,2})\b/i.exec(t);
-    return { kind: 'room', roomId: id[1], roomPassword: pass?.[1], slot: slot?.[1], matchNo: no ? Number(no[1]) : undefined };
-  }
+  const room = parseRoom(t);
+  if (room) return room;
   return null;
 }
 
@@ -124,12 +157,15 @@ export async function runCommand(queue: QueueLike, user: BotUser | null, cmd: Co
   if (user.role !== 'captain') return 'Only the captain can set the room ID and password.';
   const upcoming = await nextMatches(user.teamId, 30);
   const open = upcoming.filter((m) => m.status !== 'done');
-  const target = cmd.matchNo
-    // "M2": match 2 of the next night, by its title ("EG Daily Scrims M2", "Scrim 2").
-    ? open.find((m) => new RegExp(`(?:\\bM|\\b(?:scrim|round|match)\\s*)${cmd.matchNo}$`, 'i').test(m.title.trim()))
-    // Otherwise the next match that hasn't started yet, else the one running now.
-    : open.find((m) => m.startAt.getTime() > Date.now()) ?? open[open.length - 1];
-  if (!target) return cmd.matchNo ? `No upcoming match ${cmd.matchNo} found.` : 'No upcoming match to set the room for.';
+  // Which match: the one starting at the post's START time, else "M2" / "Match 2" by its title
+  // ("EG Daily Scrims M2", "Scrim 2"), else the next match that hasn't started yet (or the one running now).
+  const byTime = cmd.startTime ? open.filter((m) => formatTimeIST(m.startAt) === cmd.startTime) : [];
+  const byNo = cmd.matchNo
+    ? open.filter((m) => new RegExp(`(?:\\bM|\\b(?:scrim|round|match)\\s*)${cmd.matchNo}$`, 'i').test(m.title.trim()))
+    : [];
+  const next = open.find((m) => m.startAt.getTime() > Date.now()) ?? open[open.length - 1];
+  const target = byTime.find((m) => byNo.includes(m)) ?? byTime[0] ?? byNo[0] ?? next;
+  if (!target) return 'No upcoming match to set the room for.';
   const { changed, slotShared } = await setRoom(queue, target, { roomId: cmd.roomId, roomPassword: cmd.roomPassword, slot: cmd.slot });
   await touchTeam(user.teamId as string);
   const squad = await Squad.findOne({ matchId: target._id, confirmed: true }).lean();
