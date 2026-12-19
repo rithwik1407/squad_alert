@@ -84,6 +84,11 @@ export async function announce(teamId: string) {
 teamTouched.on('team', (teamId: string) => void announce(teamId));
 
 export async function liveStreamHandler(req: Request, res: Response) {
+  // The stream is authorised by its token, never by cookies, so any page that holds a token may read it.
+  // (CLIENT_URL can differ from the address the app is opened at; that must not block live updates.)
+  res.set('Access-Control-Allow-Origin', '*');
+  res.removeHeader('Access-Control-Allow-Credentials');
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin');
   const who = readLiveToken(String(req.query.t ?? ''));
   // 204 tells EventSource to stop retrying; the app then asks for a fresh token.
   if (!who) { res.status(204).end(); return; }
@@ -108,6 +113,7 @@ export async function liveStreamHandler(req: Request, res: Response) {
   const now = await teamRevision(teamId).catch(() => null);
   if (now) { const t = listening.get(teamId); if (t && !t.rev) t.rev = now; onRev(now); }
 
+  console.log(`[live] stream open · team ${teamId} · ${listening.get(teamId)?.streams ?? 0} open`);
   const beat = setInterval(() => send(': ping\n\n'), HEARTBEAT_MS);
   const recycle = setTimeout(() => res.end(), MAX_STREAM_MS);
   const close = () => {

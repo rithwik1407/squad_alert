@@ -38,6 +38,9 @@ export function useLiveSync(enabled: boolean) {
     let retry: ReturnType<typeof setTimeout> | null = null;
     let failures = 0;
     let stopped = false;
+    // Straight to the API first; if that never connects, go through this site's own /api (the Vercel rewrite).
+    let direct = true;
+    let directFails = 0;
 
     const close = () => {
       if (retry) { clearTimeout(retry); retry = null; }
@@ -51,11 +54,14 @@ export function useLiveSync(enabled: boolean) {
       try { ({ token, url } = await api.liveToken()); } catch { /* server asleep or offline: try again below */ }
       if (stopped || document.visibilityState !== 'visible') return;
       if (!token || !url) { schedule(); return; }
-      es = new EventSource(`${url}?t=${encodeURIComponent(token)}`);
-      es.addEventListener('open', () => { failures = 0; setLive(true); });
+      let opened = false;
+      const base = direct ? url : '/api/live';
+      es = new EventSource(`${base}?t=${encodeURIComponent(token)}`);
+      es.addEventListener('open', () => { opened = true; failures = 0; directFails = 0; setLive(true); });
       es.addEventListener('rev', (e) => onRev.current((e as MessageEvent<string>).data));
       es.addEventListener('error', () => {
         setLive(false);
+        if (!opened && direct && ++directFails >= 2) { direct = false; es?.close(); es = null; schedule(); return; }
         // EventSource retries by itself; when it gives up (closed), start again with a fresh token.
         if (es?.readyState === EventSource.CLOSED) { es = null; schedule(); }
       });
