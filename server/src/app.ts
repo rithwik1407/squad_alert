@@ -4,7 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { config } from './config.js';
-import { errorHandler } from './middleware/handlers.js';
+import { ah, errorHandler } from './middleware/handlers.js';
 import { authRouter } from './routes/auth.js';
 import { teamRouter } from './routes/team.js';
 import { matchesRouter } from './routes/matches.js';
@@ -23,6 +23,8 @@ import { inboxRouter } from './routes/inbox.js';
 import { opsRouter } from './routes/ops.js';
 import type { QueueLike } from './scheduler/queue.js';
 import { bumpOnWrite } from './lib/liveSync.js';
+import { liveStreamHandler, liveStreamUrl, liveToken } from './lib/liveStream.js';
+import { requireAuth } from './middleware/auth.js';
 
 export function createApp(getQueue: () => QueueLike) {
   const app = express();
@@ -63,7 +65,15 @@ export function createApp(getQueue: () => QueueLike) {
   });
 
   // Changes here show up on teammates' screens without a refresh (see lib/liveSync.ts).
-  for (const path of ['/api/team', '/api/matches', '/api/scrims']) app.use(path, bumpOnWrite);
+  for (const path of ['/api/team', '/api/matches', '/api/scrims', '/api/chat', '/api/invites', '/api/challenges', '/api/me']) app.use(path, bumpOnWrite);
+
+  // Instant live updates: a signed token (through the normal cookie login), then a stream straight to this API.
+  app.get('/api/live/token', requireAuth, (req, res) => {
+    const teamId = req.user!.teamId;
+    if (!teamId) { res.json({ token: null, url: null }); return; }
+    res.json({ token: liveToken(String(req.user!._id), String(teamId)), url: liveStreamUrl() });
+  });
+  app.get('/api/live', ah(liveStreamHandler));
 
   app.use('/api/auth', authRouter);
   app.use('/api/team', teamRouter);

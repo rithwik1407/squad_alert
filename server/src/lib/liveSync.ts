@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import type { NextFunction, Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import { Match, Team } from '../models/index.js';
@@ -10,9 +11,14 @@ import { Match, Team } from '../models/index.js';
  * Polling fits the free Render + Vercel rewrite setup better than sockets (no long-lived connections to proxy).
  */
 
+/** Emits 'team' (teamId) after every touchTeam, so open live streams are told at once (lib/liveStream.ts). */
+export const teamTouched = new EventEmitter();
+teamTouched.setMaxListeners(0);
+
 export async function touchTeam(teamId: Types.ObjectId | string | null | undefined): Promise<void> {
   if (!teamId) return;
   await Team.updateOne({ _id: teamId }, { $set: { liveRevAt: new Date() } }, { timestamps: false })
+    .then(() => { teamTouched.emit('team', String(teamId)); })
     .catch((e) => console.error('[live] could not bump team revision:', (e as Error).message));
 }
 
