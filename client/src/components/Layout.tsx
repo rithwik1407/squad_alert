@@ -135,7 +135,7 @@ export function Layout() {
       <div data-topbar className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.05] bg-ink-950/90 px-4 py-3 backdrop-blur-md lg:hidden" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <Logo compact />
         <div className="flex items-center gap-2">
-          {team && <span className="flex flex-col items-end leading-none"><span className="font-display text-sm font-bold tracking-wider text-zinc-300">{team.name}</span><LiveDot live={live} className="mt-1 text-[9px]" /></span>}
+          {team && <span className="flex min-w-0 flex-col items-end leading-none"><span className="max-w-[7.5rem] truncate whitespace-nowrap font-display text-sm font-bold tracking-wider text-zinc-300">{team.name}</span><LiveDot live={live} className="mt-1 text-[9px]" /></span>}
           {/* Squad AI and Settings live up here so the bottom bar stays at 4-5 tabs. */}
           <NavLink to="/ai" aria-label="Squad AI" className={({ isActive }) => cx('relative grid h-10 w-10 place-items-center rounded-lg transition-colors', isActive ? 'bg-ember-500/15 text-ember-400' : 'text-zinc-400 hover:bg-white/5 hover:text-white')}>
             <Sparkles className="h-5 w-5" aria-hidden />
