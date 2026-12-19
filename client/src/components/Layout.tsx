@@ -149,7 +149,7 @@ export function Layout() {
         </div>
       </div>
 
-      <main id="main" className={cx('mx-auto px-4', wide ? 'max-w-[1480px]' : 'max-w-6xl', ' pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10')}>
+      <main id="main" className={cx('mx-auto px-4', wide ? 'max-w-[1480px]' : 'max-w-6xl', ' pb-32 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10')}>
         {/* Enter-only page transition (opacity + transform). No exit/wait phase, so a lazy page can never get stuck invisible. */}
         <ErrorBoundary resetKey={loc.pathname}>
           <Suspense fallback={<PageSkeleton />}>
@@ -166,19 +166,20 @@ export function Layout() {
       {!wide && <TeamChat />}
 
       {/* Mobile bottom nav */}
-      <nav data-bottomnav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] bg-ink-900/95 backdrop-blur-md lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        <ul className="mx-auto flex max-w-lg justify-around px-1">
+      {/* Floating dock: a rounded glass bar above the home indicator, with a glowing pill behind the active tab. */}
+      <nav data-bottomnav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 lg:hidden" style={{ paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))' }}>
+        <ul className="pointer-events-auto mx-auto flex max-w-md justify-around rounded-[1.35rem] border border-white/[0.09] bg-ink-900/90 p-1.5 shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)] backdrop-blur-xl">
           {phoneItems.map(({ to, label, icon: I }) => (
             <li key={to} className="min-w-0 flex-1">
-              <NavLink to={to} end={to === '/'} className="relative flex min-h-[56px] flex-col items-center justify-center gap-1 py-2 transition-transform duration-150 active:scale-90">
+              <NavLink to={to} end={to === '/'} className="relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 transition-transform duration-150 active:scale-90">
                 {({ isActive }) => (
                   <>
-                    {isActive && <motion.span layoutId="bottom-active" className="absolute top-0 h-[3px] w-10 bg-ember-400 shadow-glow [clip-path:polygon(4px_0,100%_0,calc(100%-4px)_100%,0_100%)]" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                    {isActive && <motion.span layoutId="bottom-active" className="absolute inset-0 rounded-2xl bg-gradient-to-b from-ember-500/25 to-ember-500/[0.06] ring-1 ring-ember-400/30" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
                     <motion.span className="relative" animate={{ scale: isActive ? 1.12 : 1, y: isActive ? -1 : 0 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
                       <I className={cx('h-[22px] w-[22px] transition-colors duration-200', isActive ? 'text-ember-400' : 'text-zinc-500')} aria-hidden />
                       {badges[to] ? <span className="absolute -right-3 -top-1.5 min-w-[16px] rounded-full bg-ember-500 px-1 text-center text-[9px] font-bold leading-4 text-ink-950 ring-2 ring-ink-900" aria-label={`${badges[to]} new`}>{badgeText(badges[to])}</span> : null}
                     </motion.span>
-                    <span className={cx('whitespace-nowrap font-display text-[11px] font-bold uppercase tracking-wide transition-colors duration-200', isActive ? 'text-white' : 'text-zinc-500')}>{label}</span>
+                    <span className={cx('relative whitespace-nowrap font-display text-[10px] font-bold uppercase tracking-wide transition-colors duration-200', isActive ? 'text-white' : 'text-zinc-500')}>{label}</span>
                   </>
                 )}
               </NavLink>
