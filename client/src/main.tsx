@@ -6,6 +6,7 @@ import { MotionConfig } from 'framer-motion';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './components/Toast';
 import { DialogProvider } from './components/Modal';
+import { TooltipProvider } from './components/ui/tooltip';
 import { App } from './App';
 import { ApiError, isTransient, retryDelay } from './lib/api';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -39,6 +40,7 @@ createRoot(document.getElementById('root')!).render(
       <MotionConfig reducedMotion="user">
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <ToastProvider>
+            <TooltipProvider delayDuration={250}>
             <DialogProvider>
               <AuthProvider>
                 <ErrorBoundary fullScreen>
@@ -46,6 +48,7 @@ createRoot(document.getElementById('root')!).render(
                 </ErrorBoundary>
               </AuthProvider>
             </DialogProvider>
+            </TooltipProvider>
           </ToastProvider>
         </BrowserRouter>
       </MotionConfig>

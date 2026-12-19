@@ -4,6 +4,9 @@
 
 @layer base {
   /* Accent palettes (R G B). The default is SquadSync orange; <html data-accent="..."> switches it. */
+  /* shadcn/ui surface tokens (R G B) on the RARE ink palette. */
+  :root { --background: 7 7 10; --foreground: 244 244 245; --card: 12 12 17; --popover: 17 17 24; --secondary: 31 31 43;
+    --accent: 42 42 58; --muted-foreground: 161 161 170; --border: 255 255 255; --input: 255 255 255; --radius: 0.625rem; }
   :root { color-scheme: dark; --ember-300: 255 192 120; --ember-400: 255 169 77; --ember-500: 255 138 31; --ember-600: 240 109 0; --ember-700: 194 84 0; }
   :root[data-accent='cyan'] { --ember-300: 165 243 252; --ember-400: 103 232 249; --ember-500: 34 211 238; --ember-600: 8 145 178; --ember-700: 14 116 144; }
   :root[data-accent='lime'] { --ember-300: 217 249 157; --ember-400: 190 242 100; --ember-500: 163 230 53; --ember-600: 101 163 13; --ember-700: 77 124 15; }
