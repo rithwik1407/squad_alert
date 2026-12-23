@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { DAY_CHOICES, DayAvailability, isAdmin, User } from '../models/index.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { todayIST } from '../lib/schedule.js';
+import { cancelAvailabilityNotice, notifyAvailability } from '../lib/availabilityNotify.js';
 
 /**
  * Daily scrim availability: every player says, for each day, whether they can play full scrims, only EG
@@ -66,11 +67,16 @@ availabilityRouter.put('/', ah(async (req, res) => {
   const teamId = teamIdOf(req);
   const body = parse(putSchema, req.body);
   if (!allowedDays().includes(body.date)) throw badRequest('You can set availability for today and the next 6 days');
+  const before = await DayAvailability.findOne({ teamId, date: body.date, userId: req.user!._id }).lean();
   const doc = await DayAvailability.findOneAndUpdate(
     { teamId, date: body.date, userId: req.user!._id },
     { $set: { choice: body.choice, ...(body.note !== undefined ? { note: body.note } : {}) } },
     { upsert: true, new: true },
   ).lean();
+  // Tell the team (once, after the player settles), only when something actually changed.
+  if (!before || before.choice !== doc.choice || (before.note ?? '') !== (doc.note ?? '')) {
+    notifyAvailability(String(teamId), String(req.user!._id), req.user!.ign, doc.date, doc.choice, doc.note ?? '');
+  }
   res.json({ date: doc.date, choice: doc.choice, note: doc.note });
 }));
 
@@ -78,5 +84,6 @@ availabilityRouter.delete('/', ah(async (req, res) => {
   const teamId = teamIdOf(req);
   const date = parse(dateSchema, req.query.date);
   await DayAvailability.deleteOne({ teamId, date, userId: req.user!._id });
+  cancelAvailabilityNotice(String(req.user!._id), date);
   res.json({ ok: true });
 }));

@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { RosterCard, SquadSlot } from '@/components/RosterCard';
 import { EMPTY_LINE, usePlayerStats } from '@/lib/usePlayerStats';
 import { SquadStage } from '@/components/three/SquadStage';
+import { useAvailGuard } from '@/components/DayAvailability';
 
 export default function SquadSelect() {
   const { id = '' } = useParams();
@@ -23,6 +24,7 @@ export default function SquadSelect() {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ['match', id], queryFn: () => api.match(id).then((r) => r.match) });
+  const availGuard = useAvailGuard(q.data?.startAt);
   const m = q.data;
   const sel = useSquadSelection(m?.squad?.selectedIds, `${m?.id}:${m?.squad?.updatedAt}`);
   const [saving, setSaving] = useState(false);
@@ -69,7 +71,7 @@ export default function SquadSelect() {
         <>
           <SquadStage players={members} selected={sel.selected} full={sel.full} locked={locked || (Boolean(m.squad?.confirmed) && !dirty && shock > 0)} shock={shock}
             className="mb-5 h-[210px] sm:h-[320px]"
-            onPick={(pid) => { const ok = sel.toggle(pid); if (!ok) toast.error(`Squad is full (${SQUAD_SIZE}/${SQUAD_SIZE}). Tap a picked player to swap.`); }} />
+            onPick={(pid) => { const ok = availGuard.guard(pid, sel.selected.includes(pid), () => sel.toggle(pid)); if (!ok) toast.error(`Squad is full (${SQUAD_SIZE}/${SQUAD_SIZE}). Tap a picked player to swap.`); }} />
           {/* Lineup: the 4 squad slots fill left to right as players are picked. */}
           <section className="glass mb-6 p-3 sm:p-4" aria-label="Squad lineup">
             <div className="mb-3 flex items-center justify-between">
@@ -94,9 +96,9 @@ export default function SquadSelect() {
               const on = idx >= 0;
               return (
                 <RosterCard key={p.id} p={p} order={i} on={on} slot={on ? idx + 1 : null} benched={sel.full && !on} locked={locked}
-                  line={lines.get(p.id) ?? EMPTY_LINE} avail={m.availability[p.id]} note={m.availabilityNotes[p.id]}
+                  line={lines.get(p.id) ?? EMPTY_LINE} avail={m.availability[p.id]} note={m.availabilityNotes[p.id]} day={availGuard.byUser.get(p.id)}
                   onToggle={() => {
-                    const ok = sel.toggle(p.id);
+                    const ok = availGuard.guard(p.id, on, () => sel.toggle(p.id));
                     if (!ok) toast.error(`Squad is full (${SQUAD_SIZE}/${SQUAD_SIZE}). Tap a picked player to swap.`);
                     return ok;
                   }} />

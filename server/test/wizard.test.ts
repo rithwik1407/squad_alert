@@ -72,6 +72,17 @@ describe('squadScreen', () => {
     expect(s.buttons[1][0].data).toBe('w:6650f0c2a1b2c3d4e5f60718:p:1');
     expect(s.buttons.flat().some((b) => b.label.startsWith('✅ Confirm (1/4)'))).toBe(true);
   });
+  it("marks each player's daily availability and lists who said not available", () => {
+    const withAvail = members.map((m, i) => ({ ...m, avail: (['full', 'eg', null, 'off', 'maybe'] as const)[i], note: i === 3 ? 'exam tomorrow' : '' }));
+    const s = squadScreen(draft({ step: 'squad', squadIds: [] }), withAvail);
+    expect(s.buttons[0][0].label).toBe('⬜ RARE丨A · 🔥');
+    expect(s.buttons[1][0].label).toBe('⬜ RARE丨B · 🕘 EG');
+    expect(s.buttons[2][0].label).toBe('⬜ RARE丨C');
+    expect(s.buttons[3][0].label).toBe('⬜ RARE丨D · ❌ not available');
+    expect(s.text).toContain('Not available');
+    expect(s.text).toContain('RARE丨D ("exam tomorrow")');
+    expect(s.text).toContain('You can still pick them');
+  });
 });
 
 describe('channel rendering', () => {

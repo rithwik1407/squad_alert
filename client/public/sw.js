@@ -40,7 +40,8 @@ self.addEventListener('push', (e) => {
   const d = payload.data || payload.notification || {};
   const title = d.title || 'SquadSync';
   // Team chat: a normal message notification (sender + text), no alarm, and none while SquadSync is on screen.
-  if (d.kind === 'chat') {
+  // Team chat and teammates' availability: a normal message notification, none while SquadSync is on screen.
+  if (d.kind === 'chat' || d.kind === 'availability') {
     e.waitUntil(
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
         if (wins.some((w) => w.visibilityState === 'visible')) return undefined;
@@ -48,13 +49,13 @@ self.addEventListener('push', (e) => {
           body: d.body || '',
           icon: '/icons/rare-icon-192.png',
           badge: '/icons/badge-96.png',
-          tag: d.tag || 'chat',
+          tag: d.tag || d.kind,
           renotify: true,
           requireInteraction: false,
           silent: false,
           vibrate: [120, 60, 120],
-          data: { url: d.url || '/?chat=1' },
-          actions: [{ action: 'open', title: 'Reply' }],
+          data: { url: d.url || (d.kind === 'chat' ? '/?chat=1' : '/') },
+          actions: d.kind === 'chat' ? [{ action: 'open', title: 'Reply' }] : [],
         });
       }),
     );

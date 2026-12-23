@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { Match, ScheduleDraft, Squad, SQUAD_SIZE, Team, User, MAP_TBD, type ScheduleDraftDoc } from '../models/index.js';
+import { DayAvailability, Match, ScheduleDraft, Squad, SQUAD_SIZE, Team, User, MAP_TBD, type DayChoice, type ScheduleDraftDoc } from '../models/index.js';
 import { enqueueImmediate, type QueueLike } from '../scheduler/queue.js';
 import { config } from '../config.js';
 import { createMatchBatch, planFromSchedule, type NewMatch } from './scheduleImport.js';
@@ -106,27 +106,39 @@ export function reviewScreen(d: ScheduleDraftDoc): Screen {
   };
 }
 
-type Member = { id: string; label: string };
+type Member = { id: string; label: string; avail?: DayChoice | null; note?: string };
 
-export async function teamMembers(teamId: unknown): Promise<Member[]> {
+const AVAIL_TAG: Record<DayChoice, string> = { full: '🔥', eg: '🕘 EG', late: '🌙 late', maybe: '🤔 maybe', off: '❌ not available' };
+
+/** The team's players, with their daily scrim availability for `date` when given (YYYY-MM-DD, IST). */
+export async function teamMembers(teamId: unknown, date?: string): Promise<Member[]> {
   const team = await Team.findById(teamId).lean();
   const ids = (team?.memberIds ?? []).map(String);
-  const users = await User.find({ _id: { $in: ids } }).select('ign name').lean();
+  const [users, avail] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select('ign name').lean(),
+    date ? DayAvailability.find({ teamId, date, userId: { $in: ids } }).select('userId choice note').lean() : Promise.resolve([]),
+  ]);
   const byId = new Map(users.map((u) => [String(u._id), u]));
-  return ids.filter((x) => byId.has(x)).map((x) => ({ id: x, label: byId.get(x)!.ign || byId.get(x)!.name || 'Player' }));
+  const av = new Map(avail.map((a) => [String(a.userId), a]));
+  return ids.filter((x) => byId.has(x)).map((x) => ({
+    id: x, label: byId.get(x)!.ign || byId.get(x)!.name || 'Player',
+    avail: av.get(x)?.choice ?? null, note: av.get(x)?.note ?? '',
+  }));
 }
 
 export function squadScreen(d: ScheduleDraftDoc, members: Member[]): Screen {
   const id = String(d._id);
   const picked = new Set(d.squadIds.map(String));
   const plan = draftPlan(d).filter((p) => p.startAt.getTime() > Date.now());
-  const rows: Button[][] = members.map((m, i) => [btn(`${picked.has(m.id) ? '✅' : '⬜'} ${m.label}`.slice(0, 40), id, 'p', i)]);
+  const rows: Button[][] = members.map((m, i) => [btn(`${picked.has(m.id) ? '✅' : '⬜'} ${m.label}${m.avail ? ` · ${AVAIL_TAG[m.avail]}` : ''}`.slice(0, 48), id, 'p', i)]);
+  const out = members.filter((m) => m.avail === 'off');
   return {
     text: [
       `👥 Pick up to ${SQUAD_SIZE} players for ${d.name}`,
       `${plan.length} match${plan.length === 1 ? '' : 'es'} on ${dayLabel(d.date)} · ${picked.size}/${SQUAD_SIZE} picked`,
       '',
       'Tap players to pick or unpick them. 2 or 3 is fine if you play short. The same squad plays every match; you can change it per match in the app.',
+      ...(out.length ? ['', `❌ Not available ${dayLabel(d.date)}: ${out.map((m) => `${m.label}${m.note ? ` ("${m.note}")` : ''}`).join(', ')}. You can still pick them.`] : []),
     ].join('\n'),
     buttons: [
       ...rows,
@@ -226,13 +238,20 @@ export async function wizardAction(queue: QueueLike, user: Captain | null, draft
       break;
     }
     case 'p': {
-      const members = await teamMembers(d.teamId);
+      const members = await teamMembers(d.teamId, d.date);
       const m = members[Number(arg)];
       if (!m) break;
       const has = d.squadIds.some((x) => String(x) === m.id);
       if (has) d.squadIds = d.squadIds.filter((x) => String(x) !== m.id) as typeof d.squadIds;
       else if (d.squadIds.length >= SQUAD_SIZE) return { toast: `Already ${SQUAD_SIZE} picked. Unpick someone first.` };
-      else d.squadIds.push(new Types.ObjectId(m.id));
+      else {
+        d.squadIds.push(new Types.ObjectId(m.id));
+        // Same as the app's pop-up: a heads-up, but the pick still goes through.
+        if (m.avail === 'off') {
+          await d.save();
+          return { screen: squadScreen(d, members), toast: `⚠️ ${m.label} said not available${m.note ? ` ("${m.note}")` : ''}. Picked anyway; tap again to unpick.` };
+        }
+      }
       break;
     }
     case 'ok':
@@ -247,7 +266,7 @@ export async function wizardAction(queue: QueueLike, user: Captain | null, draft
 
 async function current(d: ScheduleDraftDoc): Promise<Screen> {
   if (d.awaiting) return promptScreen(d);
-  if (d.step === 'squad') return squadScreen(d, await teamMembers(d.teamId));
+  if (d.step === 'squad') return squadScreen(d, await teamMembers(d.teamId, d.date));
   if (d.step === 'review') return reviewScreen(d);
   return closed(d);
 }

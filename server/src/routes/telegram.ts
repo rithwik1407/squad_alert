@@ -151,7 +151,8 @@ async function onWizardButton(cb: { id: string; from?: { id?: number }; message?
   const who = await userByTelegram(cb.from?.id ?? cb.message?.chat?.id ?? '');
   const { screen, toast } = await wizardAction(getQueue(), who, draftId, action, arg)
     .catch((e) => ({ screen: undefined, toast: `⚠️ ${(e as Error).message}`.slice(0, 190) }));
-  await tg('answerCallbackQuery', { callback_query_id: cb.id, ...(toast ? { text: toast.slice(0, 190) } : {}) }).catch(() => {});
+  // A ⚠️ heads-up (e.g. picking a player who said not available) is a pop-up the captain has to dismiss.
+  await tg('answerCallbackQuery', { callback_query_id: cb.id, ...(toast ? { text: toast.slice(0, 190), show_alert: toast.startsWith('⚠️') && Boolean(screen) } : {}) }).catch(() => {});
   if (!screen || !cb.message?.message_id) return;
   await tg('editMessageText', {
     chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: screen.text.slice(0, 4000),

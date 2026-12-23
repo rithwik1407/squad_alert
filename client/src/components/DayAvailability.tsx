@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { CalendarCheck, Check, Clock, Flame, HelpCircle, Moon, X } from 'lucide-react';
@@ -7,6 +7,7 @@ import type { DayBoard, DayChoice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Avatar } from './ui';
 import { useToast } from './Toast';
+import { useDialog } from './Modal';
 
 /*
  * Daily scrim availability: each player answers every day (Full scrims / EG 9–11 / Late / Maybe / Not available),
@@ -34,6 +35,37 @@ export function useDayBoard(date?: string) {
   return useQuery({ queryKey: ['dayavail', date ?? 'today'], queryFn: () => api.dayAvailability(date) });
 }
 
+/** The scrim day a match belongs to (IST); after-midnight matches (before 5 AM) count as the night before. */
+export function scrimDay(startAt: string) {
+  const ist = new Date(new Date(startAt).getTime() + 330 * 60_000);
+  if (ist.getUTCHours() < 5) ist.setUTCDate(ist.getUTCDate() - 1);
+  return ist.toISOString().slice(0, 10);
+}
+
+/**
+ * Squad picking with the daily availability in mind: picking someone who said "Not available" for that day asks
+ * first ("Pick anyway?"); the captain can still pick them. byUser gives each player's answer for tags.
+ */
+export function useAvailGuard(startAt?: string) {
+  const date = startAt ? scrimDay(startAt) : undefined;
+  const q = useQuery({ queryKey: ['dayavail', date ?? 'today'], queryFn: () => api.dayAvailability(date), enabled: Boolean(date) });
+  const dialog = useDialog();
+  const toast = useToast();
+  const byUser = new Map((q.data?.board ?? []).map((b) => [b.userId, b]));
+  /** Wraps a pick. Returns what the list should treat as the result right now (true = no "full" shake). */
+  const guard = (userId: string, alreadyPicked: boolean, pick: () => boolean) => {
+    const a = byUser.get(userId);
+    if (alreadyPicked || a?.choice !== 'off') return pick();
+    const name = short(a.ign);
+    void dialog.confirm(`${name} is not available`, {
+      text: `${name} said Not available for ${date === q.data?.days[0] ? 'today' : 'this day'}${a.note ? `: "${a.note}"` : ''}. Pick them anyway?`,
+      confirmLabel: 'Pick anyway',
+    }).then((ok) => { if (ok && !pick()) toast.error('Squad is full. Unpick someone first.'); });
+    return true;
+  };
+  return { byUser, guard, date };
+}
+
 /** True once the signed-in player has answered for today. */
 export function useAnsweredToday() {
   const q = useDayBoard();
@@ -49,6 +81,18 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
   const data = q.data ?? (date ? undefined : today.data);
   const days = today.data?.days ?? [];
   const [saving, setSaving] = useState<DayChoice | null>(null);
+  const [note, setNote] = useState('');
+  const savedNote = data?.mine?.note ?? '';
+  useEffect(() => { setNote(savedNote); }, [savedNote, data?.date]);
+
+  async function saveNote() {
+    if (!data?.mine || note.trim() === savedNote) return;
+    try {
+      await api.setDayAvailability(data.date, data.mine.choice, note.trim());
+      toast.success(note.trim() ? 'Note saved' : 'Note removed');
+      void qc.invalidateQueries({ queryKey: ['dayavail'] });
+    } catch (e) { toast.error(e); }
+  }
 
   async function choose(choice: DayChoice) {
     if (!data) return;
@@ -58,7 +102,7 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
     // Show it at once; the server confirms (and the live stream tells teammates).
     qc.setQueryData<DayBoard>(key, (d) => d && { ...d, mine: { choice, note: d.mine?.note ?? '' } });
     try {
-      await api.setDayAvailability(data.date, choice);
+      await api.setDayAvailability(data.date, choice, note.trim());
       toast.success(`${CHOICES[choice].label} · ${dayLabel(data.date, days.indexOf(data.date))}`);
       void qc.invalidateQueries({ queryKey: ['dayavail'] });
     } catch (e) {
@@ -123,6 +167,16 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
         </div>
       )}
 
+      {canAnswer && (
+        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void saveNote(); }}>
+          <label htmlFor="dayavail-note" className="sr-only">Note for your teammates</label>
+          <input id="dayavail-note" className="input h-11 flex-1 !text-base sm:!text-sm" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)}
+            onBlur={() => void saveNote()} disabled={!mine}
+            placeholder={mine ? 'Add a note: e.g. free after 9:30, only 2 matches' : 'Pick an option first, then add a note'} />
+          <button type="submit" className="btn-ghost h-11 shrink-0 px-4" disabled={!mine || note.trim() === savedNote}>Save</button>
+        </form>
+      )}
+
       {/* Team board */}
       <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-3">
         {groups.filter((g) => g.people.length > 0).map(({ c, people }) => {
@@ -140,6 +194,13 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
                   </li>
                 ))}
               </ul>
+              {people.some((p) => p.note) && (
+                <ul className="mt-2 space-y-1 border-t border-white/[0.06] pt-2 text-[11px] text-zinc-400">
+                  {people.filter((p) => p.note).map((p) => (
+                    <li key={p.userId} className="break-words"><span className="font-semibold text-zinc-200">{short(p.ign)}:</span> “{p.note}”</li>
+                  ))}
+                </ul>
+              )}
             </div>
           );
         })}
