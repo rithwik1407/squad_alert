@@ -20,7 +20,7 @@ import { useToast } from '@/components/Toast';
 import { CheckinBoard } from '@/components/CheckinBoard';
 import { WHATSAPP_ENABLED } from '@/lib/features';
 import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
-import { DailyTip } from '@/components/DailyTip';
+import { DayAvailabilityCard, useAnsweredToday } from '@/components/DayAvailability';
 import { GreetingBar, MatchRail, NextDrop, TeamReadiness } from '@/components/lobby';
 import { CrestBanner } from '@/components/CrestBanner';
 import { ChallengeHomeCard } from '@/components/Challenges';
@@ -81,7 +81,7 @@ function CaptainDashboard() {
   return (
     <div>
       <CrestBanner team={team?.name} />
-      <GreetingBar name={user?.ign ?? 'Admin'} avatar={user?.avatar} role="Admin" action={
+      <GreetingBar name={user?.ign ?? 'Admin'} avatar={user?.avatar} action={
         <Link to="/matches/new" className="btn-primary hidden sm:inline-flex"><CalendarPlus className="h-4 w-4" aria-hidden />Schedule</Link>
       } />
       <div className="space-y-7">
@@ -106,14 +106,13 @@ function CaptainDashboard() {
 
         {next && !next.locked && team && <QuickPicker m={next} members={members} />}
 
+        <DayAvailabilityCard canAnswer={false} />
+
         <MatchRail title="Tonight" matches={today} empty="Nothing else today. Rest those thumbs."
           action={<Link to="/matches" className="text-xs font-semibold text-ember-400 hover:text-ember-300">All matches</Link>} />
         {later.length > 0 && <MatchRail title="Coming up" matches={later.slice(0, 8)} empty="" />}
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <TeamReadiness members={members} />
-          <DailyTip />
-        </div>
+        <TeamReadiness members={members} />
         <Link to="/matches/new" className="btn-primary w-full justify-center sm:hidden"><CalendarPlus className="h-4 w-4" aria-hidden />Schedule a match</Link>
       </div>
     </div>
@@ -192,6 +191,7 @@ function PlayerDashboard() {
   const stats = useQuery({ queryKey: ['mystats'], queryFn: api.myStats });
   // A live classic invite jumps to the top of Home until it runs out.
   const invitesLive = useHasLiveInvite();
+  const answeredToday = useAnsweredToday();
   const matches = (q.data ?? []).filter((m) => m.status !== 'cancelled');
   // Hero: the next match I'm playing in, otherwise the team's next match.
   const next = matches.find((m) => m.inSquad) ?? matches[0];
@@ -200,7 +200,7 @@ function PlayerDashboard() {
   return (
     <div>
       <CrestBanner team={team?.name} />
-      <GreetingBar name={user?.ign ?? ''} avatar={user?.avatar} role="Player" />
+      <GreetingBar name={user?.ign ?? ''} avatar={user?.avatar} />
       <div className="flex flex-col gap-7">
         {!user?.pushEnabled && !user?.telegramLinked && !(WHATSAPP_ENABLED && user?.whatsappLinked) && (
           <Link to="/settings" className="group flex items-center gap-3 rounded-2xl border border-ember-400/30 bg-ember-500/10 p-3.5 text-sm text-ember-100">
@@ -209,7 +209,10 @@ function PlayerDashboard() {
             <span className="font-semibold text-ember-300 transition-transform group-hover:translate-x-0.5">Enable</span>
           </Link>
         )}
-        <motion.div layout className={invitesLive ? 'order-first' : undefined}><PlayClassicCard /></motion.div>
+        {/* Classic invites sit up here only when no scrims are scheduled (a live invite jumps to the top); with scrims they go to the bottom. */}
+        {!matches.length && <motion.div layout className={invitesLive ? 'order-first' : undefined}><PlayClassicCard /></motion.div>}
+        {/* Daily scrim availability: right at the top until today is answered, then below the stats. */}
+        {!answeredToday && <DayAvailabilityCard />}
 
         {q.isLoading ? <Skeleton className="h-[26rem] rounded-[1.4rem]" /> : next ? (
           <NextDrop m={next} members={team?.members ?? []} onZero={() => qc.invalidateQueries({ queryKey: ['matches'] })}>
@@ -228,7 +231,8 @@ function PlayerDashboard() {
           <StatTile label="Attendance" value={stats.data?.totals.attendanceOf ? stats.data.totals.attended ?? 0 : null} of={stats.data?.totals.attendanceOf} icon={<Check className="h-3.5 w-3.5" aria-hidden />} />
         </div>
 
-        <CheckinBoard />
+        {answeredToday && <DayAvailabilityCard />}
+        {matches.length === 0 && <CheckinBoard />}
         <MatchRail title="Upcoming" matches={others} empty="No other matches yet." />
         <ChallengeHomeCard />
 
@@ -260,7 +264,7 @@ function PlayerDashboard() {
               ) : <p className="p-4 text-sm text-zinc-400">No alerts yet.</p>}
           </div>
         </section>
-        <DailyTip />
+        {matches.length > 0 && <PlayClassicCard />}
       </div>
     </div>
   );

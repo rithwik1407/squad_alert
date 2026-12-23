@@ -16,7 +16,7 @@ import { Avatar, Card, PageHeader, Skeleton, cx } from '@/components/ui';
 import { EmptyState } from '@/components/EmptyState';
 import { DateRangePicker } from '@/components/DateRangePicker';
 import {
-  GRID, METRICS, MUTED, ORANGE, Paged, PlayerChip, Segmented, StatTile, TooltipCard, fmtNum, metricOf, type MetricKey,
+  Bar3D, Chart3DDefs, GRID, METRICS, MUTED, ORANGE, Paged, PlayerChip, Segmented, StatTile, TooltipCard, fmtNum, metricOf, type MetricKey,
 } from '@/components/StatsCharts';
 
 type View = 'me' | 'team';
@@ -283,13 +283,13 @@ export default function Stats() {
                     ))}
                   </motion.div>
                 )}
-                <div className="h-64 sm:h-72" role="img" aria-label={`${m.label} per match chart`}>
-                  <ResponsiveContainer>
+                <div className="chart3d h-64 sm:h-72" role="img" aria-label={`${m.label} per match chart`}>
+                  <div className="chart3d-plane"><ResponsiveContainer>
                     {view === 'me' ? (
                       <AreaChart key={`me-${metric}`} data={trend} margin={{ left: -14, right: 8, top: 8 }} onClick={pickFromChart} style={{ cursor: 'pointer' }}>
                         <defs>
                           <linearGradient id="meFill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0" stopColor={ORANGE} stopOpacity={0.45} /><stop offset="1" stopColor={ORANGE} stopOpacity={0} />
+                            <stop offset="0" stopColor={ORANGE} stopOpacity={0.6} /><stop offset="0.55" stopColor={ORANGE} stopOpacity={0.18} /><stop offset="1" stopColor={ORANGE} stopOpacity={0} />
                           </linearGradient>
                         </defs>
                         <CartesianGrid stroke={GRID} vertical={false} />
@@ -326,7 +326,7 @@ export default function Stats() {
                         ))}
                       </LineChart>
                     )}
-                  </ResponsiveContainer>
+                  </ResponsiveContainer></div>
                 </div>
               </Card>
 
@@ -365,8 +365,8 @@ export default function Stats() {
                 <Card>
                   <h2 className="text-lg font-bold text-white">{view === 'me' ? 'Your playstyle' : 'Player comparison'}</h2>
                   <p className="mb-2 text-xs text-zinc-500">100 = best on the team</p>
-                  <div className="h-72" role="img" aria-label="Radar chart comparing players across kills, damage and MVP score">
-                    <ResponsiveContainer>
+                  <div className="chart3d h-72" role="img" aria-label="Radar chart comparing players across kills, damage and MVP score">
+                    <div className="chart3d-plane"><ResponsiveContainer>
                       <RadarChart key={`${view}-${radarPlayers.map((p) => p.id).join()}`} data={radar} outerRadius="72%">
                         <PolarGrid stroke="rgba(255,255,255,.08)" />
                         <PolarAngleAxis dataKey="metric" tick={{ fill: '#a1a1aa', fontSize: 11 }} />
@@ -385,7 +385,7 @@ export default function Stats() {
                             strokeOpacity={lineOpacity(p.id)} animationDuration={1000} isAnimationActive={drawing()} />
                         ))}
                       </RadarChart>
-                    </ResponsiveContainer>
+                    </ResponsiveContainer></div>
                   </div>
                 </Card>
 
@@ -394,21 +394,22 @@ export default function Stats() {
                   <h2 className="text-lg font-bold text-white">{m.label} by map</h2>
                   <p className="mb-3 text-xs text-zinc-500">{view === 'me' ? 'Your average' : 'Average per player'} · tap a bar to filter</p>
                   {byMap.length ? (
-                    <div className="h-56" role="img" aria-label={`Average ${m.label} by map`}>
-                      <ResponsiveContainer>
-                        <BarChart key={`map-${metric}-${view}`} data={byMap} layout="vertical" margin={{ left: 6, right: 20 }} barCategoryGap={8}>
+                    <div className="chart3d h-56" role="img" aria-label={`Average ${m.label} by map`}>
+                      <div className="chart3d-plane"><ResponsiveContainer>
+                        <BarChart key={`map-${metric}-${view}`} data={byMap} layout="vertical" margin={{ left: 6, right: 26, top: 8 }} barCategoryGap={10}>
+                          <Chart3DDefs />
                           <XAxis type="number" {...axis} />
                           <YAxis type="category" dataKey="map" stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} width={72} />
                           <Tooltip cursor={{ fill: 'rgba(255,255,255,.04)' }} content={({ active, payload }) => {
                             const d = payload?.[0]?.payload; if (!active || !d) return null;
                             return <TooltipCard title={d.map} subtitle={`${d.games} ${view === 'me' ? 'matches' : 'player games'}`} unit={m.unit} rows={[{ name: `Avg ${m.label.toLowerCase()}`, color: ORANGE, value: d.avg }]} />;
                           }} />
-                          <Bar dataKey="avg" radius={[0, 4, 4, 0]} animationDuration={900} isAnimationActive={drawing()} style={{ cursor: 'pointer' }}
+                          <Bar dataKey="avg" shape={<Bar3D />} animationDuration={900} isAnimationActive={drawing()} style={{ cursor: 'pointer' }}
                             onClick={(d: { map?: string }) => { if (d?.map) setMap(map === d.map ? 'all' : d.map); }}>
                             {byMap.map((b) => <Cell key={b.map} fill={map === 'all' || map === b.map ? ORANGE : 'rgba(255,138,31,.3)'} />)}
                           </Bar>
                         </BarChart>
-                      </ResponsiveContainer>
+                      </ResponsiveContainer></div>
                     </div>
                   ) : <p className="text-sm text-zinc-500">Set the map on matches to see this.</p>}
                 </Card>

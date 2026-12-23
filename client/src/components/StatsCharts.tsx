@@ -227,3 +227,38 @@ export function Paged<T>({ items, size = 4, label, className, children }: {
     </div>
   );
 }
+
+/**
+ * A 3D block for horizontal bar charts: the front face plus a lit top face and a darker end face, so each bar reads as
+ * a solid slab. Drop-in for recharts <Bar shape={...}>.
+ */
+export function Bar3D(props: { x?: number; y?: number; width?: number; height?: number; fill?: string }) {
+  const { x = 0, y = 0, width = 0, height = 0, fill = '#ff8a1f' } = props;
+  if (width <= 0 || height <= 0) return null;
+  const d = Math.min(7, height * 0.45);
+  const top = `${x},${y} ${x + d},${y - d} ${x + width + d},${y - d} ${x + width},${y}`;
+  const side = `${x + width},${y} ${x + width + d},${y - d} ${x + width + d},${y + height - d} ${x + width},${y + height}`;
+  return (
+    <g>
+      <rect x={x} y={y} width={width} height={height} rx={2} fill={fill} />
+      <rect x={x} y={y} width={width} height={height} rx={2} fill="url(#bar3dShade)" />
+      <polygon points={top} fill={fill} />
+      <polygon points={top} fill="rgba(255,255,255,.32)" />
+      <polygon points={side} fill={fill} />
+      <polygon points={side} fill="rgba(0,0,0,.38)" />
+    </g>
+  );
+}
+
+/** Shared SVG defs for the 3D look: the bar face shading. Put once inside each chart. */
+export function Chart3DDefs() {
+  return (
+    <defs>
+      <linearGradient id="bar3dShade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#fff" stopOpacity={0.18} />
+        <stop offset="0.5" stopColor="#fff" stopOpacity={0} />
+        <stop offset="1" stopColor="#000" stopOpacity={0.28} />
+      </linearGradient>
+    </defs>
+  );
+}

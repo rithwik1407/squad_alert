@@ -17,6 +17,7 @@ import { chatRouter } from './routes/chat.js';
 import { scrimsRouter } from './routes/scrims.js';
 import { cronRouter } from './routes/cron.js';
 import { invitesRouter } from './routes/invites.js';
+import { availabilityRouter } from './routes/availability.js';
 import { challengesRouter } from './routes/challenges.js';
 import { aiRouter } from './routes/ai.js';
 import { inboxRouter } from './routes/inbox.js';
@@ -65,7 +66,7 @@ export function createApp(getQueue: () => QueueLike) {
   });
 
   // Changes here show up on teammates' screens without a refresh (see lib/liveSync.ts).
-  for (const path of ['/api/team', '/api/matches', '/api/scrims', '/api/chat', '/api/invites', '/api/challenges', '/api/me']) app.use(path, bumpOnWrite);
+  for (const path of ['/api/team', '/api/matches', '/api/scrims', '/api/chat', '/api/invites', '/api/challenges', '/api/me', '/api/availability']) app.use(path, bumpOnWrite);
 
   // Instant live updates: a signed token (through the normal cookie login), then a stream straight to this API.
   app.get('/api/live/token', requireAuth, (req, res) => {
@@ -91,6 +92,7 @@ export function createApp(getQueue: () => QueueLike) {
   app.use('/api/ops', opsRouter());
   app.use('/api/invites', invitesRouter);
   app.use('/api/challenges', challengesRouter);
+  app.use('/api/availability', availabilityRouter);
   app.use('/api/ai', aiRouter(getQueue));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));

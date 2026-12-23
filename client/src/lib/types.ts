@@ -445,3 +445,14 @@ export interface BadgeBoard {
   team: { total: number; badges: BadgeCount[] };
   players: { user: InvitePerson; total: number; badges: BadgeCount[] }[];
 }
+
+/** Daily scrim availability (one answer per player per IST day). */
+export type DayChoice = 'full' | 'eg' | 'late' | 'maybe' | 'off';
+export interface DayBoard {
+  date: string;
+  days: string[];
+  choices: DayChoice[];
+  mine: { choice: DayChoice; note: string } | null;
+  myDays: Record<string, DayChoice>;
+  board: { userId: string; ign: string; avatar: string; choice: DayChoice | null; note: string; updatedAt: string | null }[];
+}
