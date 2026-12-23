@@ -13,6 +13,8 @@ const fmt = (n: number, d = 0) => (Number.isFinite(n) ? n.toFixed(d) : '0');
  * Esports roster card: avatar, IGN, check-in and career numbers on the front; a full stat sheet on the back.
  * Tapping the card picks / drops the player. The info button flips it (instant when reduced motion is on).
  */
+const shortIgn = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
+
 export function RosterCard({ p, line, on, slot, benched, locked, avail, note, order, onToggle }: {
   p: Member; line: PlayerLine; on: boolean; slot: number | null; benched: boolean; locked: boolean;
   avail?: Availability; note?: string; order: number; onToggle: () => boolean;
@@ -51,7 +53,7 @@ export function RosterCard({ p, line, on, slot, benched, locked, avail, note, or
               whileTap={locked ? undefined : { scale: 0.97 }}
               transition={spring}
               className={cx(
-                'glass no-ticks group relative flex w-full items-stretch gap-3 overflow-hidden p-2.5 pr-12 text-left transition-[border-color,box-shadow,filter] duration-300',
+                'glass no-ticks group relative flex h-[120px] w-full items-stretch gap-3 overflow-hidden p-2.5 pr-12 text-left transition-[border-color,box-shadow,filter] duration-300',
                 on ? 'border-ember-400/80 shadow-glow' : 'hover:border-white/20',
                 benched && 'grayscale',
                 locked ? 'cursor-not-allowed' : 'cursor-pointer',
@@ -79,7 +81,7 @@ export function RosterCard({ p, line, on, slot, benched, locked, avail, note, or
 
               <div className="relative flex min-w-0 flex-1 flex-col justify-between py-0.5">
                 <div className="min-w-0">
-                  <p className="truncate font-display text-xl font-bold uppercase leading-tight text-white">{p.ign}</p>
+                  <p className="truncate font-display text-xl font-bold uppercase leading-tight text-white" title={p.ign}>{shortIgn(p.ign)}</p>
                   <p className="truncate font-mono text-[10px] text-zinc-500">UID {p.bgmiId || '-'}</p>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5">
@@ -174,7 +176,7 @@ export function SquadSlot({ n, p, locked, onRemove }: { n: number; p: Member | n
             <div className="relative overflow-hidden rounded-md ring-1 ring-ember-400/40"><Avatar name={p.ign} src={p.avatar} size={60} /></div>
             <div className="relative min-w-0 flex-1">
               <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ember-400">Player {n}</p>
-              <p className="truncate font-display text-lg font-bold uppercase leading-tight text-white">{p.ign}</p>
+              <p className="truncate font-display text-lg font-bold uppercase leading-tight text-white" title={p.ign}>{shortIgn(p.ign)}</p>
             </div>
             {!locked && <X className="relative mr-1 h-4 w-4 shrink-0 text-zinc-500 group-hover:text-white" aria-hidden />}
           </motion.button>

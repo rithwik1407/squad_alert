@@ -130,26 +130,25 @@ function Card({ p, index, count, slot, picked, state, locked, snap, accent, onPi
 
   // Home spot on a shallow arc; when locked the picked cards gather in the middle.
   const spread = count <= 1 ? 0 : (index - (count - 1) / 2);
-  const home = useMemo(() => new Vector3(spread * (W + 0.28), 0, -Math.abs(spread) * 0.35), [spread]);
+  const home = useMemo(() => new Vector3(spread * (W + 0.28), 0, 0), [spread]);
   const tmp = useMemo(() => new Vector3(), []);
   useFrame(({ clock, pointer }, dt) => {
     const gp = group.current; if (!gp) return;
     const t = clock.elapsedTime;
     const k = 1 - Math.pow(0.0008, dt);
     tmp.copy(home);
-    if (state === 'picked') { tmp.y += 0.32; tmp.z += 0.25; }
-    if (state === 'bench') { tmp.y -= 0.42; tmp.z -= 0.5; }
+    // Every card keeps the same size: picked ones only rise, the bench only sinks and dims.
+    if (state === 'picked') tmp.y += 0.3;
+    if (state === 'bench') tmp.y -= 0.4;
     if (locked && slot) tmp.x = (slot - 1 - (picked - 1) / 2) * (W + 0.06); // snap together, shoulder to shoulder
-    if (locked && !slot) { tmp.y -= 0.2; tmp.z -= 0.6; }
+    if (locked && !slot) tmp.y -= 0.4;
     tmp.y += Math.sin(t * 1.4 + index) * 0.035;
     gp.position.lerp(tmp, k);
     // Tilt toward the pointer (strong when hovered), lean back on the bench.
-    const tx = (hover ? -pointer.y * 0.5 : -pointer.y * 0.12) + (state === 'bench' ? -0.35 : 0);
-    const ty = (hover ? pointer.x * 0.6 : pointer.x * 0.15) - spread * 0.12;
+    const tx = hover ? -pointer.y * 0.4 : -pointer.y * 0.1;
+    const ty = hover ? pointer.x * 0.45 : pointer.x * 0.12;
     gp.rotation.x += (tx - gp.rotation.x) * k;
     gp.rotation.y += (ty - gp.rotation.y) * k;
-    const sc = hover && !locked ? 1.06 : state === 'picked' ? 1.03 : state === 'bench' ? 0.9 : 1;
-    gp.scale.lerp(tmp.set(sc, sc, sc), k);
     // Bench dims, picked glows.
     const dim = state === 'bench' || (locked && !slot) ? 0.32 : 1;
     faceMat.color.setScalar(faceMat.color.r + (dim - faceMat.color.r) * k);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useInView, useMotionValue, useTransform } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
-import { cx } from '@/components/ui';
+import { Avatar, cx } from '@/components/ui';
 import { spring } from '@/lib/motion';
 
 /**
@@ -99,8 +99,8 @@ export function Segmented<T extends string>({ value, options, onChange, id, size
 }
 
 /** A player legend entry that doubles as a show/hide filter. */
-export function PlayerChip({ name, color, on, onClick, onHover }: {
-  name: string; color: string; on: boolean; onClick: () => void; onHover?: (h: boolean) => void;
+export function PlayerChip({ name, color, on, onClick, onHover, avatar }: {
+  name: string; color: string; on: boolean; onClick: () => void; onHover?: (h: boolean) => void; avatar?: string;
 }) {
   return (
     <motion.button
@@ -111,11 +111,14 @@ export function PlayerChip({ name, color, on, onClick, onHover }: {
       onMouseLeave={() => onHover?.(false)}
       aria-pressed={on}
       className={cx(
-        'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors',
+        'inline-flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs font-semibold transition-colors',
         on ? 'border-white/15 bg-white/[0.07] text-zinc-100' : 'border-white/[0.06] bg-transparent text-zinc-500 line-through',
       )}
     >
-      <span className="h-2.5 w-2.5 rounded-full transition-opacity" style={{ background: color, opacity: on ? 1 : 0.3 }} aria-hidden />
+      <span className="relative" style={{ opacity: on ? 1 : 0.4 }}>
+        <span className="block overflow-hidden rounded-full"><Avatar name={name} src={avatar} size={22} /></span>
+        <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-ink-900" style={{ background: color }} aria-hidden />
+      </span>
       {name}
     </motion.button>
   );

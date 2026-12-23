@@ -21,9 +21,7 @@ export function HeroStill({ className }: { className?: string }) {
         {/* Platform */}
         <span className="absolute bottom-[8%] left-[24%] right-[24%] h-[9%] rounded-[50%] border-2 border-ember-400/80 bg-[radial-gradient(closest-side,rgb(var(--ember-600)/.55),transparent)] shadow-[0_0_30px_rgb(var(--ember-500)/.6)]" />
         {/* Shield + crest */}
-        <span className="absolute inset-x-[29%] top-[17%] bottom-[19%] bg-ember-400/80 [clip-path:polygon(11%_0,89%_0,100%_9%,100%_62%,50%_100%,0_62%,0_9%)]" />
-        <span className="absolute inset-x-[29.6%] top-[17.6%] bottom-[19.8%] bg-gradient-to-b from-ink-800 to-ink-950 [clip-path:polygon(11%_0,89%_0,100%_9%,100%_62%,50%_100%,0_62%,0_9%)]" />
-        <img src={CREST_SRC} alt="" className="absolute left-[31%] top-[24%] w-[38%] drop-shadow-[0_0_18px_rgb(var(--ember-500)/.7)]" />
+        <img src={CREST_SRC} alt="" className="absolute left-[25%] top-[14%] w-[50%] drop-shadow-[0_0_22px_rgb(var(--ember-500)/.75)]" />
         {/* Five players: four lit, one dim */}
         {[[7, 50], [22, 70], [78, 70], [93, 50], [50, 7]].map(([x, y], i) => (
           <span key={i} className={cn('absolute h-[4.5%] w-[4.5%] -translate-x-1/2 -translate-y-1/2 rounded-full',

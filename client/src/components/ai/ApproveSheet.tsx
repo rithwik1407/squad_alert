@@ -1,3 +1,4 @@
+import { useAuth } from '@/context/AuthContext';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Bell, Check, Send } from 'lucide-react';
@@ -30,6 +31,8 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
 }
 
 function PlayerPicker({ pool, selected, onToggle, showReach, max }: { pool: PoolPlayer[]; selected: string[]; onToggle: (id: string) => void; showReach?: Channel[]; max?: number }) {
+  const { team } = useAuth();
+  const photoOf = (id: string) => (team?.members ?? []).concat(team?.captain ? [team.captain] : []).find((x) => x.id === id)?.avatar;
   return (
     <ul className="grid gap-1.5 sm:grid-cols-2">
       {pool.map((p) => {
@@ -41,7 +44,7 @@ function PlayerPicker({ pool, selected, onToggle, showReach, max }: { pool: Pool
             <button type="button" onClick={() => onToggle(p.id)} disabled={full} aria-pressed={on}
               className={cx('flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors disabled:opacity-40', on ? 'border-ember-400/50 bg-ember-500/10' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20')}>
               <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded border', on ? 'border-ember-400 bg-ember-400 text-ink-950' : 'border-white/25')}>{on && <Check className="h-3.5 w-3.5" aria-hidden />}</span>
-              <Avatar name={p.ign} size={28} dim={!reach} />
+              <Avatar name={p.ign} src={photoOf(p.id)} size={28} dim={!reach} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-white">{p.ign}</span>
                 <span className="block truncate text-[11px] text-zinc-500">

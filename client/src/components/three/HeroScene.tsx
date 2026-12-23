@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, EdgesGeometry, ExtrudeGeometry, Group,
-  LineBasicMaterial, Mesh, PerspectiveCamera, Quaternion, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Points, PointsMaterial, Shape, SRGBColorSpace, TextureLoader,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Group,
+  LineBasicMaterial, Mesh, PerspectiveCamera, Quaternion, MeshBasicMaterial, MeshStandardMaterial, Points, PointsMaterial, SRGBColorSpace, TextureLoader,
 } from 'three';
 import { CREST_SRC } from '../Crest';
 import { maxDpr, useRunning, type Quality } from './shared';
 import { useAccent, type Accent } from './accent3d';
 
 /*
- * Landing hero: the RARE crest (the real image, untouched) on a glowing glass shield above a light platform.
+ * Landing hero: the RARE crest (the real image, untouched) floating on its own above a light platform.
  * Two orbit rings cross behind and in front of it, embers rise, and five player nodes circle it: four lit and
  * joined by light beams, the fifth dim on the bench ("Pick your four. Ping only them."). Leans with the mouse.
  * Every light and glow reads the --ember-* accent.
@@ -32,50 +32,37 @@ function glow() {
   return glowTex;
 }
 
-function shieldShape() {
-  // A cut-corner esports shield, 2.6 wide and 3.1 tall, point at the bottom.
-  const s = new Shape();
-  const w = 1.3; const top = 1.45; const n = 0.28; const shoulder = -0.35; const tip = -1.65;
-  s.moveTo(-w + n, top);
-  s.lineTo(w - n, top);
-  s.lineTo(w, top - n);
-  s.lineTo(w, shoulder);
-  s.quadraticCurveTo(w * 0.95, tip * 0.55, 0, tip);
-  s.quadraticCurveTo(-w * 0.95, tip * 0.55, -w, shoulder);
-  s.lineTo(-w, top - n);
-  s.closePath();
-  return s;
-}
-
-function Shield({ accent }: { accent: Accent }) {
+/** The RARE crest on its own (the real image, untouched): floating, swaying, with a breathing glow behind it. */
+function CrestLogo({ accent }: { accent: Accent }) {
   const crest = useLoader(TextureLoader, CREST_SRC);
   crest.colorSpace = SRGBColorSpace;
   crest.anisotropy = 8;
-  const geo = useMemo(() => new ExtrudeGeometry(shieldShape(), { depth: 0.14, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3, curveSegments: 24 }), []);
-  const edges = useMemo(() => new EdgesGeometry(geo, 25), [geo]);
-  const glass = useMemo(() => new MeshPhysicalMaterial({ color: 0x0b0b12, metalness: 0.5, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.7 }), []);
-  const edgeMat = useMemo(() => new LineBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false }), []);
-  const halo = useMemo(() => new MeshBasicMaterial({ map: glow(), transparent: true, blending: AdditiveBlending, depthWrite: false, opacity: 0.9 }), []);
-  useEffect(() => {
-    glass.emissive.copy(accent.c700); glass.emissiveIntensity = 0.18;
-    edgeMat.color.copy(accent.c400);
-    halo.color.copy(accent.c500);
-  }, [accent, glass, edgeMat, halo]);
+  const halo = useMemo(() => new MeshBasicMaterial({ map: glow(), transparent: true, blending: AdditiveBlending, depthWrite: false, opacity: 0.95 }), []);
+  const flare = useMemo(() => new MeshBasicMaterial({ map: glow(), transparent: true, blending: AdditiveBlending, depthWrite: false, opacity: 0 }), []);
+  useEffect(() => { halo.color.copy(accent.c500); flare.color.copy(accent.c300); }, [accent, halo, flare]);
+  const logo = useRef<Group>(null);
   const haloRef = useRef<Mesh>(null);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
-    if (haloRef.current) { const k = 1 + Math.sin(t * 1.6) * 0.06; haloRef.current.scale.set(k, k, 1); }
+    if (logo.current) {
+      logo.current.rotation.y = Math.sin(t * 0.7) * 0.32;
+      logo.current.position.y = 0.15 + Math.sin(t * 1.1) * 0.08;
+    }
+    if (haloRef.current) { const k = 1 + Math.sin(t * 1.6) * 0.07; haloRef.current.scale.set(k, k, 1); }
+    // A short light flare every few seconds.
+    const f = (t % 4.5) / 4.5;
+    flare.opacity = f < 0.12 ? Math.sin((f / 0.12) * Math.PI) * 0.9 : 0;
   });
   return (
     <group>
-      <mesh ref={haloRef} position={[0, 0.05, -0.6]} material={halo}><planeGeometry args={[6.2, 6.2]} /></mesh>
-      <mesh geometry={geo} material={glass} position={[0, 0, -0.07]} />
-      <lineSegments geometry={edges} material={edgeMat} position={[0, 0, -0.07]} />
-      {/* The crest exactly as it is, floating just in front of the glass. */}
-      <mesh position={[0, 0.05, 0.16]}>
-        <planeGeometry args={[2.05, 2.05]} />
-        <meshBasicMaterial map={crest} transparent toneMapped={false} side={DoubleSide} />
-      </mesh>
+      <mesh ref={haloRef} position={[0, 0.15, -0.5]} material={halo}><planeGeometry args={[5.6, 5.6]} /></mesh>
+      <group ref={logo}>
+        <mesh>
+          <planeGeometry args={[2.9, 2.9]} />
+          <meshBasicMaterial map={crest} transparent alphaTest={0.02} toneMapped={false} side={DoubleSide} depthWrite={false} />
+        </mesh>
+        <mesh position={[0.35, 0.55, 0.05]} material={flare}><planeGeometry args={[1.6, 1.6]} /></mesh>
+      </group>
     </group>
   );
 }
@@ -256,7 +243,7 @@ export default function HeroScene({ quality, onReady }: { quality: Exclude<Quali
         <pointLight position={[0, 1.5, 4]} intensity={18} color={accent.c400} />
         <directionalLight position={[-4, 5, 3]} intensity={1.4} />
         <Rig>
-          <Shield accent={accent} />
+          <CrestLogo accent={accent} />
           <Platform accent={accent} />
           <OrbitRings accent={accent} />
           <Squad accent={accent} />

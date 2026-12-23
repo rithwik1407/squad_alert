@@ -278,7 +278,7 @@ export default function Stats() {
                 {view === 'team' && (
                   <motion.div layout className="mb-3 flex flex-wrap gap-2">
                     {players.filter((p) => matches.some((x) => statOf(x, p.id))).map((p) => (
-                      <PlayerChip key={p.id} name={nameOf(p)} color={p.color} on={!hidden.has(p.id)}
+                      <PlayerChip key={p.id} name={nameOf(p)} avatar={p.avatar} color={p.color} on={!hidden.has(p.id)}
                         onClick={() => togglePlayer(p.id)} onHover={(h) => setHoverPlayer(h ? p.id : null)} />
                     ))}
                   </motion.div>

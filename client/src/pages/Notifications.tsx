@@ -9,7 +9,7 @@ import { fullIST, ago, timeIST } from '@/lib/time';
 import { list, item } from '@/lib/motion';
 import { useInbox } from '@/lib/useInbox';
 import type { InboxItem, InboxKind, NotificationLog } from '@/lib/types';
-import { Card, PageHeader, Skeleton, StatusChip, cx } from '@/components/ui';
+import { Avatar, Card, PageHeader, Skeleton, StatusChip, cx } from '@/components/ui';
 import { EmptyState } from '@/components/EmptyState';
 import { useDialog } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
@@ -23,6 +23,8 @@ const CH = {
 };
 
 export function LogTable({ logs, compact }: { logs: NotificationLog[]; compact?: boolean }) {
+  const { team } = useAuth();
+  const photoOf = (id: string) => (team?.members ?? []).concat(team?.captain ? [team.captain] : []).find((p) => p.id === id)?.avatar;
   return (
     <div className="-mx-1 overflow-x-auto">
       <table className="w-full min-w-[560px] text-sm">
@@ -41,7 +43,7 @@ export function LogTable({ logs, compact }: { logs: NotificationLog[]; compact?:
             return (
               <motion.tr key={l.id} variants={item} className="border-t border-white/5 align-top">
                 <td className="p-2">
-                  <p className="font-semibold text-white">{l.user?.ign ?? 'Player'}</p>
+                  <p className="flex items-center gap-2 font-semibold text-white"><Avatar name={l.user?.ign ?? 'Player'} src={photoOf(l.userId)} size={26} />{l.user?.ign ?? 'Player'}</p>
                   {l.kind === 'captain_alert' && <p className="text-[10px] uppercase tracking-wider text-amber-300">Captain alert</p>}
                   {l.kind === 'selected' && <p className="text-[10px] uppercase tracking-wider text-sky-300">Squad pick</p>}
                   {l.kind === 'results' && <p className="text-[10px] uppercase tracking-wider text-emerald-300">Match stats</p>}
