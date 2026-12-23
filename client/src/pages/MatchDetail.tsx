@@ -25,6 +25,7 @@ import { JoinButton } from './Dashboard';
 import { AVAIL_STYLE } from '@/components/CheckinBoard';
 import { Modal, useDialog } from '@/components/Modal';
 import { OrganizerDetails } from '@/components/OrganizerCard';
+import { RadarPulse } from '@/components/RadarPulse';
 import { ScrimEditor } from '@/components/ScrimEditor';
 import { useSeriesFor } from '@/lib/useScrims';
 
@@ -71,6 +72,7 @@ export default function MatchDetail() {
 
         <SeriesCard name={m.tournamentName} />
 
+        {isCaptain && <RadarPulse m={m} members={everyone} />}
         {isCaptain && <CaptainActions m={m} members={members} />}
 
         <Card>
