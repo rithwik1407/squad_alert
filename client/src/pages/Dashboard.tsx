@@ -22,6 +22,7 @@ import { WHATSAPP_ENABLED } from '@/lib/features';
 import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
 import { DailyTip } from '@/components/DailyTip';
 import { GreetingBar, MatchRail, NextDrop, TeamReadiness } from '@/components/lobby';
+import { CrestBanner } from '@/components/CrestBanner';
 import { ChallengeHomeCard } from '@/components/Challenges';
 import { BotDraftsCard } from '@/components/BotDraftsCard';
 
@@ -79,6 +80,7 @@ function CaptainDashboard() {
 
   return (
     <div>
+      <CrestBanner team={team?.name} />
       <GreetingBar name={user?.ign ?? 'Admin'} avatar={user?.avatar} role="Admin" action={
         <Link to="/matches/new" className="btn-primary hidden sm:inline-flex"><CalendarPlus className="h-4 w-4" aria-hidden />Schedule</Link>
       } />
@@ -197,7 +199,8 @@ function PlayerDashboard() {
 
   return (
     <div>
-      <GreetingBar name={user?.ign ?? ''} avatar={user?.avatar} role={team?.name ?? 'Player'} />
+      <CrestBanner team={team?.name} />
+      <GreetingBar name={user?.ign ?? ''} avatar={user?.avatar} role="Player" />
       <div className="flex flex-col gap-7">
         {!user?.pushEnabled && !user?.telegramLinked && !(WHATSAPP_ENABLED && user?.whatsappLinked) && (
           <Link to="/settings" className="group flex items-center gap-3 rounded-2xl border border-ember-400/30 bg-ember-500/10 p-3.5 text-sm text-ember-100">

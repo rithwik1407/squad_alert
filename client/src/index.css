@@ -207,3 +207,33 @@
   html.ember-cursor :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, [contenteditable='true']) { cursor: text; }
   html.ember-cursor :disabled { cursor: not-allowed; }
 }
+
+/* Home crest banner (components/CrestBanner.tsx): CSS 3D, accent-aware. */
+@layer components {
+  .crest-banner { perspective: 900px; }
+  .cb-glow { position: absolute; width: 230px; height: 230px; border-radius: 9999px; pointer-events: none;
+    background: radial-gradient(closest-side, rgb(var(--ember-500) / .55), rgb(var(--ember-600) / .15) 60%, transparent); animation: crestBreathe 3.4s ease-in-out infinite; }
+  .cb-scene { position: relative; width: 150px; height: 150px; transform-style: preserve-3d; animation: cb-sway 6s ease-in-out infinite; }
+  .cb-logo { position: absolute; inset: 0; transform-style: preserve-3d; animation: cb-float 3.2s ease-in-out infinite; }
+  .cb-logo img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 18px rgb(var(--ember-500) / .55)); user-select: none; }
+  .cb-glint { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+    -webkit-mask: url(/icons/rare-logo.webp) center / contain no-repeat; mask: url(/icons/rare-logo.webp) center / contain no-repeat; }
+  .cb-glint i { position: absolute; inset: -10% -60%; transform: translateX(-100%) skewX(-18deg);
+    background: linear-gradient(90deg, transparent 35%, rgba(255,255,255,.75) 50%, transparent 65%); animation: crestShine 4.5s cubic-bezier(.45,0,.2,1) .8s infinite; }
+  /* Rings lie around the crest in 3D, so half of each passes in front of it and half behind. */
+  .cb-ring { position: absolute; left: 50%; top: 50%; width: 290px; height: 290px; margin: -145px 0 0 -145px; transform-style: preserve-3d; pointer-events: none; }
+  .cb-ring i { position: absolute; inset: 0; border-radius: 9999px; border: 1.5px solid rgb(var(--ember-400) / .8); box-shadow: 0 0 14px rgb(var(--ember-500) / .55), inset 0 0 14px rgb(var(--ember-500) / .35); }
+  .cb-ring i::after { content: ''; position: absolute; left: 50%; top: -4px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 9999px; background: rgb(var(--ember-300)); box-shadow: 0 0 10px 2px rgb(var(--ember-400)); }
+  .cb-ring-a { transform: rotateX(74deg) rotateY(14deg); }
+  .cb-ring-a i { animation: cb-spin 7s linear infinite; }
+  .cb-ring-b { width: 330px; height: 330px; margin: -165px 0 0 -165px; transform: rotateX(78deg) rotateY(-18deg); }
+  .cb-ring-b i { border-color: rgb(var(--ember-300) / .45); animation: cb-spin 11s linear infinite reverse; }
+  .cb-embers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; -webkit-mask: radial-gradient(closest-side, #000 55%, transparent); mask: radial-gradient(closest-side, #000 55%, transparent); }
+  .cb-embers b { position: absolute; bottom: 8%; width: 4px; height: 4px; border-radius: 9999px; background: rgb(var(--ember-300)); box-shadow: 0 0 8px rgb(var(--ember-400)); opacity: 0; animation: cb-ember 3s ease-in infinite; }
+  .cb-paused *, .cb-paused { animation-play-state: paused !important; }
+}
+@keyframes cb-sway { 0%, 100% { transform: rotateY(-18deg) rotateX(4deg); } 50% { transform: rotateY(18deg) rotateX(-4deg); } }
+@keyframes cb-float { 0%, 100% { transform: translateY(0) translateZ(20px); } 50% { transform: translateY(-7px) translateZ(20px); } }
+@keyframes cb-spin { to { transform: rotate(360deg); } }
+@keyframes cb-ember { 0% { transform: translateY(0) scale(1); opacity: 0; } 15% { opacity: .95; } 100% { transform: translateY(-150px) scale(.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .crest-banner *, .crest-banner { animation: none !important; } .cb-embers { display: none; } }
