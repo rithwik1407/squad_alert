@@ -5,13 +5,13 @@ import { shake, spring } from '@/lib/motion';
 import { Avatar, cx } from './ui';
 
 /** Mini roster tile used on the dashboard quick picker: portrait, IGN, and the slot number once picked. */
-export function PickChip({ p, on, benched, onToggle, slot }: { p: Member; on: boolean; benched: boolean; onToggle: () => boolean; slot?: number }) {
+export function PickChip({ p, on, benched, onToggle, slot, dayOff }: { p: Member; on: boolean; benched: boolean; onToggle: () => boolean; slot?: number; dayOff?: boolean }) {
   const controls = useAnimationControls();
   return (
     <motion.button
       type="button"
       aria-pressed={on}
-      aria-label={`${p.ign}${on ? ', picked' : benched ? ', bench' : ''}`}
+      aria-label={`${p.ign}${on ? ', picked' : benched ? ', bench' : ''}${dayOff ? ', said not available' : ''}`}
       animate={controls}
       style={{ opacity: benched ? 0.5 : 1 }}
       whileHover={{ y: -3 }}
@@ -34,6 +34,7 @@ export function PickChip({ p, on, benched, onToggle, slot }: { p: Member; on: bo
         )}
       </AnimatePresence>
       {benched && <span className="chip absolute right-1 top-1 bg-zinc-700/80 !px-1 !py-0 text-[9px] text-zinc-300">Bench</span>}
+      {dayOff && <span className="chip absolute left-1 top-1 bg-red-500/80 !px-1 !py-0 text-[9px] font-bold text-white">Out</span>}
     </motion.button>
   );
 }

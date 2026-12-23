@@ -3,7 +3,7 @@ import { AccentPicker } from '@/components/AccentPicker';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { BellRing, CheckCircle2, MessagesSquare, Download, ImagePlus, Volume2, KeyRound, ExternalLink, LogOut, MessageCircle, Smartphone, Unlink } from 'lucide-react';
+import { BellRing, CheckCircle2, MessagesSquare, Download, ImagePlus, Volume2, KeyRound, ExternalLink, LogOut, MessageCircle, Smartphone, Unlink, CalendarCheck } from 'lucide-react';
 import { api, type TestNotificationResult } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { disablePush, enablePush, permission, pushConfigured, pushSupport } from '@/lib/push';
@@ -173,6 +173,17 @@ export default function Settings() {
               <p className="text-sm text-zinc-400">A notification with the sender's name and message when someone writes in the team chat. Not shown while SquadSync is open on screen.</p>
             </div>
             <Toggle label="Chat notifications" on={prefs.chat !== false} onChange={(v) => setPref('chat', v)} />
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ember-500/15 text-ember-300"><CalendarCheck className="h-5 w-5" aria-hidden /></span>
+            <div className="flex-1">
+              <h2 className="text-xl font-bold text-white">Teammates' availability</h2>
+              <p className="text-sm text-zinc-400">A notification when a teammate sets their daily scrim availability, with their note. Not shown while SquadSync is open on screen.</p>
+            </div>
+            <Toggle label="Availability notifications" on={prefs.availability !== false} onChange={(v) => setPref('availability', v)} />
           </div>
         </Card>
 

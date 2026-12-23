@@ -31,7 +31,7 @@ const profileSchema = z.object({
   whatsappNumber: z.string().trim().max(20).optional(),
   gameRole: z.enum([...GAME_ROLES, '']).optional(),
   accent: z.enum(['ember', 'cyan', 'lime', 'pink', 'violet', 'red']).optional(),
-  notifyPrefs: z.object({ push: z.boolean(), telegram: z.boolean(), whatsapp: z.boolean(), chat: z.boolean() }).partial().optional(),
+  notifyPrefs: z.object({ push: z.boolean(), telegram: z.boolean(), whatsapp: z.boolean(), chat: z.boolean(), availability: z.boolean() }).partial().optional(),
 });
 
 meRouter.patch('/', ah(async (req, res) => {

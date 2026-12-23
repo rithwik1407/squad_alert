@@ -30,7 +30,7 @@ export interface User {
   telegramBot?: 'main' | 'player';
   whatsappLinked?: boolean;
   pushEnabled: boolean;
-  notifyPrefs: { push: boolean; telegram: boolean; whatsapp: boolean; chat?: boolean };
+  notifyPrefs: { push: boolean; telegram: boolean; whatsapp: boolean; chat?: boolean; availability?: boolean };
   /** App accent colour saved on the account ('' = default). */
   accent?: string;
 }

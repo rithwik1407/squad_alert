@@ -9,6 +9,8 @@ const notifyPrefsSchema = new Schema(
     whatsapp: { type: Boolean, default: true },
     /** Team chat messages as notifications. */
     chat: { type: Boolean, default: true },
+    /** Teammates' daily scrim availability as notifications. */
+    availability: { type: Boolean, default: true },
   },
   { _id: false },
 );

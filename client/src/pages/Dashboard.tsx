@@ -20,7 +20,7 @@ import { useToast } from '@/components/Toast';
 import { CheckinBoard } from '@/components/CheckinBoard';
 import { WHATSAPP_ENABLED } from '@/lib/features';
 import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
-import { DayAvailabilityCard, useAnsweredToday } from '@/components/DayAvailability';
+import { DayAvailabilityCard, useAnsweredToday, useAvailGuard } from '@/components/DayAvailability';
 import { GreetingBar, MatchRail, NextDrop, TeamReadiness } from '@/components/lobby';
 import { CrestBanner } from '@/components/CrestBanner';
 import { ChallengeHomeCard } from '@/components/Challenges';
@@ -146,6 +146,7 @@ function QuickPicker({ m, members }: { m: Match; members: Member[] }) {
   const qc = useQueryClient();
   const toast = useToast();
   const sel = useSquadSelection(m.squad?.selectedIds, `${m.id}:${m.squad?.updatedAt}`);
+  const availGuard = useAvailGuard(m.startAt);
   const dirty = useMemo(() => JSON.stringify([...sel.selected].sort()) !== JSON.stringify([...(m.squad?.selectedIds ?? [])].sort()), [sel.selected, m.squad]);
 
   async function confirm() {
@@ -170,7 +171,8 @@ function QuickPicker({ m, members }: { m: Match; members: Member[] }) {
           const benched = sel.full && !on;
           return (
             <PickChip key={p.id} p={p} on={on} benched={benched} slot={on ? idx + 1 : undefined}
-              onToggle={() => { const ok = sel.toggle(p.id); if (!ok) toast.error('Only 4 can play. Unpick someone first.'); return ok; }} />
+              dayOff={availGuard.byUser.get(p.id)?.choice === 'off'}
+              onToggle={() => { const ok = availGuard.guard(p.id, on, () => sel.toggle(p.id)); if (!ok) toast.error('Only 4 can play. Unpick someone first.'); return ok; }} />
           );
         })}
       </div>

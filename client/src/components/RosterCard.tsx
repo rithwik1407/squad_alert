@@ -1,3 +1,5 @@
+import { CHOICES } from './DayAvailability';
+import type { DayChoice } from '@/lib/types';
 import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { Check, Crown, Info, RotateCcw, X } from 'lucide-react';
@@ -13,11 +15,16 @@ const fmt = (n: number, d = 0) => (Number.isFinite(n) ? n.toFixed(d) : '0');
  * Esports roster card: avatar, IGN, check-in and career numbers on the front; a full stat sheet on the back.
  * Tapping the card picks / drops the player. The info button flips it (instant when reduced motion is on).
  */
+const DAY_CHIP: Record<DayChoice, string> = {
+  full: 'bg-emerald-500/15 text-emerald-300 ring-emerald-400/30', eg: 'bg-ember-500/15 text-ember-300 ring-ember-400/30',
+  late: 'bg-sky-500/15 text-sky-300 ring-sky-400/30', maybe: 'bg-amber-400/15 text-amber-300 ring-amber-400/30', off: 'bg-red-500/15 text-red-300 ring-red-400/30',
+};
+
 const shortIgn = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
 
-export function RosterCard({ p, line, on, slot, benched, locked, avail, note, order, onToggle }: {
+export function RosterCard({ p, line, on, slot, benched, locked, avail, note, day, order, onToggle }: {
   p: Member; line: PlayerLine; on: boolean; slot: number | null; benched: boolean; locked: boolean;
-  avail?: Availability; note?: string; order: number; onToggle: () => boolean;
+  avail?: Availability; note?: string; day?: { choice: DayChoice | null; note: string }; order: number; onToggle: () => boolean;
 }) {
   const [flipped, setFlipped] = useState(false);
   const controls = useAnimationControls();
@@ -85,9 +92,13 @@ export function RosterCard({ p, line, on, slot, benched, locked, avail, note, or
                   <p className="truncate font-mono text-[10px] text-zinc-500">UID {p.bgmiId || '-'}</p>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5">
-                  <span className={cx('chip !px-1.5 !py-0.5 ring-1', avail ? AVAIL_STYLE[avail].cls : 'bg-white/5 text-zinc-500 ring-white/10')} title={note || undefined}>
-                    {avail ? AVAIL_STYLE[avail].label : 'No check-in'}
-                  </span>
+                  {day?.choice && !avail ? (
+                    <span className={cx('chip !px-1.5 !py-0.5 ring-1', DAY_CHIP[day.choice])} title={day.note || undefined}>{CHOICES[day.choice].label}</span>
+                  ) : (
+                    <span className={cx('chip !px-1.5 !py-0.5 ring-1', avail ? AVAIL_STYLE[avail].cls : 'bg-white/5 text-zinc-500 ring-white/10')} title={note || undefined}>
+                      {avail ? AVAIL_STYLE[avail].label : 'No answer'}
+                    </span>
+                  )}
                   {line.mvps > 0 && <span className="chip !px-1.5 !py-0.5 bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/30">{line.mvps} MVP</span>}
                 </div>
                 <dl className="mt-2 grid grid-cols-3 gap-1 border-t border-white/[0.06] pt-1.5">
