@@ -88,6 +88,11 @@
       @keyframes intro-scan { 0% { opacity: 1; transform: translateY(-140px); } 100% { opacity: 0; transform: translateY(100vh); } }
       @keyframes intro-bar { to { transform: none; } }
       @keyframes intro-out { to { opacity: 0; transform: scale(1.06); visibility: hidden; } }
+      /* 3D crest (src/lib/intro3d.tsx): fades in over the flat crest, which then steps back. */
+      #intro .intro3d { position: absolute; left: 50%; top: 50%; width: 380px; height: 380px; margin: -190px 0 0 -190px; opacity: 0; transition: opacity .45s ease; pointer-events: none; }
+      #intro.has3d .intro3d { opacity: 1; }
+      #intro.has3d .crest, #intro.has3d .glint, #intro.has3d .ring { opacity: 0 !important; transition: opacity .35s ease; animation: none; }
+      #intro.out { opacity: 0; transition: opacity .25s ease; }
       @media (prefers-reduced-motion: reduce) { #intro { display: none; } }
     </style>
     <script>
@@ -117,12 +122,13 @@
       </div>
     </div>
     <script>
-      // Intro plays once per browser session. Tap skips; reduced motion never shows it (see the CSS).
+      // Intro plays every time the app opens (src/lib/intro3d.tsx fades the 3D crest in over it once loaded).
+      // Tap skips; reduced motion never shows it (see the CSS). 'rare-intro' in sessionStorage skips it (tests).
       (function () {
         var el = document.getElementById('intro');
-        var seen = false;
-        try { seen = sessionStorage.getItem('rare-intro') === '1'; sessionStorage.setItem('rare-intro', '1'); } catch (e) {}
-        if (seen || location.pathname.indexOf('/join') === 0) { el.remove(); return; }
+        var skip = false;
+        try { skip = sessionStorage.getItem('rare-intro') === 'skip' || sessionStorage.getItem('rare-intro') === '1'; } catch (e) {}
+        if (skip || location.pathname.indexOf('/join') === 0) { el.remove(); return; }
         // This phone's player photo behind the crest (saved by the app; removed on log out).
         var dpEl = el.querySelector('.dp');
         try {
@@ -130,9 +136,22 @@
           if (dp && /^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/.test(dp)) dpEl.style.backgroundImage = 'url("' + dp.replace(/["\\\n]/g, '') + '")';
           else dpEl.remove();
         } catch (e) { dpEl.remove(); }
-        var done = function () { if (el && el.parentNode) el.remove(); };
+        var start = performance.now(), end = start + 2300, timer, cbs = [];
+        var done = function () {
+          clearTimeout(timer);
+          if (!el || !el.parentNode) return;
+          el.classList.add('out');
+          setTimeout(function () { if (el.parentNode) el.remove(); cbs.forEach(function (f) { try { f(); } catch (e) {} }); }, 260);
+        };
+        var arm = function () { clearTimeout(timer); timer = setTimeout(done, Math.max(0, end - performance.now())); };
+        window.__rareIntro = {
+          start: start,
+          // The 3D crest is in: keep the intro up long enough to see it land (never past 3.6 s in total).
+          extend: function (ms) { end = Math.min(start + 3600, Math.max(end, performance.now() + ms)); arm(); },
+          onDone: function (f) { cbs.push(f); }
+        };
         el.addEventListener('click', done);
-        setTimeout(done, 2300);
+        arm();
       })();
     </script>
     <div id="root"></div>

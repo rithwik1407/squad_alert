@@ -33,7 +33,7 @@ function glow() {
 }
 
 /** The RARE crest on its own (the real image, untouched): floating, swaying, with a breathing glow behind it. */
-function CrestLogo({ accent }: { accent: Accent }) {
+function CrestLogo({ accent, entrance }: { accent: Accent; entrance?: boolean }) {
   const crest = useLoader(TextureLoader, CREST_SRC);
   crest.colorSpace = SRGBColorSpace;
   crest.anisotropy = 8;
@@ -45,8 +45,13 @@ function CrestLogo({ accent }: { accent: Accent }) {
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     if (logo.current) {
-      logo.current.rotation.y = Math.sin(t * 0.7) * 0.32;
+      // Opening screen: the crest spins in and lands, then settles into the slow sway.
+      const e = entrance ? Math.min(1, t / 1.1) : 1;
+      const ease = 1 - Math.pow(1 - e, 3);
+      logo.current.rotation.y = Math.sin(t * 0.7) * 0.32 + (1 - ease) * Math.PI * 2;
       logo.current.position.y = 0.15 + Math.sin(t * 1.1) * 0.08;
+      const sc = 0.55 + 0.45 * ease + (entrance && e < 1 ? Math.sin(e * Math.PI) * 0.08 : 0);
+      logo.current.scale.setScalar(sc);
     }
     if (haloRef.current) { const k = 1 + Math.sin(t * 1.6) * 0.07; haloRef.current.scale.set(k, k, 1); }
     // A short light flare every few seconds.
@@ -225,7 +230,12 @@ function Rig({ children }: { children: ReactNode }) {
   return <group ref={g}>{children}</group>;
 }
 
-export default function HeroScene({ quality, onReady }: { quality: Exclude<Quality, 'still'>; onReady?: () => void }) {
+/**
+ * variant 'hero': the full landing scene. variant 'logo': the crest alone with its rings and embers (the opening
+ * screen, where the crest spins in).
+ */
+export default function HeroScene({ quality, onReady, variant = 'hero' }: { quality: Exclude<Quality, 'still'>; onReady?: () => void; variant?: 'hero' | 'logo' }) {
+  const logoOnly = variant === 'logo';
   const wrap = useRef<HTMLDivElement>(null);
   const running = useRunning(wrap);
   const accent = useAccent();
@@ -243,11 +253,11 @@ export default function HeroScene({ quality, onReady }: { quality: Exclude<Quali
         <pointLight position={[0, 1.5, 4]} intensity={18} color={accent.c400} />
         <directionalLight position={[-4, 5, 3]} intensity={1.4} />
         <Rig>
-          <CrestLogo accent={accent} />
-          <Platform accent={accent} />
+          <CrestLogo accent={accent} entrance={logoOnly} />
+          {!logoOnly && <Platform accent={accent} />}
           <OrbitRings accent={accent} />
-          <Squad accent={accent} />
-          <Embers accent={accent} count={quality === 'full' ? 260 : 90} />
+          {!logoOnly && <Squad accent={accent} />}
+          <Embers accent={accent} count={(quality === 'full' ? 260 : 90) / (logoOnly ? 2 : 1)} />
         </Rig>
       </Canvas>
     </div>

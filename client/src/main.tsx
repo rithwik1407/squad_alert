@@ -8,8 +8,10 @@ import { ToastProvider } from './components/Toast';
 import { DialogProvider } from './components/Modal';
 import { TooltipProvider } from './components/ui/tooltip';
 import { installSparks } from './lib/spark';
+import { startIntro3D } from './lib/intro3d';
 
 installSparks();
+startIntro3D();
 import { App } from './App';
 import { EmberCursor } from './components/EmberCursor';
 import { ApiError, isTransient, retryDelay } from './lib/api';
