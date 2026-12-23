@@ -160,7 +160,7 @@ function Card({ p, index, count, slot, picked, state, locked, snap, accent, onPi
     <group ref={group}>
       <mesh geometry={frame} material={frameMat} position={[0, 0, -0.01]} />
       <mesh ref={face} geometry={shape} material={faceMat}
-        onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); document.body.style.cursor = locked ? '' : 'pointer'; }}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); document.body.style.cursor = locked ? '' : 'var(--cursor-pointer, pointer)'; }}
         onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}
         onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); if (!locked) onPick(p.id); }} />
     </group>

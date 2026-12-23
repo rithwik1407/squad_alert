@@ -199,3 +199,11 @@
   .hud-wipe, .ai-orb, .ai-orb-ring, .ai-orb-wave, .medal-flip, .medal-flip::after { animation: none !important; }
   .ai-orb-wave, .hud-wipe { display: none; }
 }
+
+/* Step 5: ember crosshair cursor on desktop (set by components/EmberCursor.tsx from the accent). Text fields keep the text cursor. */
+@media (hover: hover) and (pointer: fine) {
+  html.ember-cursor, html.ember-cursor body { cursor: var(--cursor, crosshair); }
+  html.ember-cursor :is(a, button, [role='button'], [role='tab'], [role='radio'], [role='switch'], label[for], select, summary, .btn):not(:disabled) { cursor: var(--cursor-pointer, pointer); }
+  html.ember-cursor :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, [contenteditable='true']) { cursor: text; }
+  html.ember-cursor :disabled { cursor: not-allowed; }
+}

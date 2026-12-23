@@ -11,6 +11,7 @@ import { installSparks } from './lib/spark';
 
 installSparks();
 import { App } from './App';
+import { EmberCursor } from './components/EmberCursor';
 import { ApiError, isTransient, retryDelay } from './lib/api';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import 'lenis/dist/lenis.css';
@@ -48,6 +49,7 @@ createRoot(document.getElementById('root')!).render(
               <AuthProvider>
                 <ErrorBoundary fullScreen>
                   <App />
+                  <EmberCursor />
                 </ErrorBoundary>
               </AuthProvider>
             </DialogProvider>
