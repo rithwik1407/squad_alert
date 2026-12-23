@@ -94,7 +94,9 @@ export default function Challenges() {
                   const s = STATUS[r.status];
                   return (
                     <li key={r.id} className="flex items-center gap-3 p-3 sm:p-4">
-                      <BadgeIcon emoji={r.challenge.badge.emoji} tier={r.challenge.tier} size={34} dim={r.status !== 'completed'} />
+                      {r.status === 'completed'
+                        ? <span className="medal-flip shrink-0"><BadgeIcon emoji={r.challenge.badge.emoji} tier={r.challenge.tier} size={34} /></span>
+                        : <BadgeIcon emoji={r.challenge.badge.emoji} tier={r.challenge.tier} size={34} dim />}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-white">{r.challenge.title}</p>
                         <p className="truncate text-[11px] text-zinc-500">{r.players.map((p) => p.ign).join(', ')}{r.createdAt ? ` · ${ago(r.createdAt)}` : ''}</p>

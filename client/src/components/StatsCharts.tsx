@@ -28,8 +28,12 @@ export function CountUp({ value, decimals = 0, suffix = '' }: { value: number; d
   const inView = useInView(ref, { once: true });
   const mv = useMotionValue(0);
   const text = useTransform(mv, (v) => `${v.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${suffix}`);
+  // Count up from zero once; later live updates just show the new number.
+  const counted = useRef(false);
   useEffect(() => {
     if (!inView) return;
+    if (counted.current) { mv.set(value); return; }
+    counted.current = true;
     const c = animate(mv, value, { duration: 0.9, ease: [0.22, 1, 0.36, 1] });
     return c.stop;
   }, [inView, value, mv]);

@@ -114,12 +114,15 @@ function EngineStatus({ engine, label, model, busy }: { engine?: string; label?:
   );
 }
 
-/** The assistant's face: a small glowing orb with the sparkle. */
-function AiOrb({ size = 32, live }: { size?: number; live?: boolean }) {
+type OrbState = 'idle' | 'thinking' | 'answering';
+
+/** The assistant's face: a glowing orb. Idle breathes, thinking spins a light ring, answering pulses with waves. */
+function AiOrb({ size = 32, live, state = live ? 'answering' : 'idle' }: { size?: number; live?: boolean; state?: OrbState }) {
   return (
-    <span className="relative grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-ember-300 via-ember-500 to-ember-700 text-ink-950 shadow-[0_0_18px_rgb(var(--ember-500)/.35)]"
+    <span data-state={state} className="ai-orb relative grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-ember-300 via-ember-500 to-ember-700 text-ink-950 shadow-[0_0_18px_rgb(var(--ember-500)/.35)]"
       style={{ width: size, height: size }} aria-hidden>
-      {live && <span className="absolute inset-0 animate-ping rounded-full bg-ember-400/30" />}
+      {state === 'thinking' && <span className="ai-orb-ring" />}
+      {state === 'answering' && <><span className="ai-orb-wave" /><span className="ai-orb-wave" style={{ animationDelay: '.6s' }} /></>}
       <Sparkles className="relative" style={{ width: size * 0.48, height: size * 0.48 }} strokeWidth={2.4} />
     </span>
   );
@@ -166,6 +169,8 @@ export default function Assistant() {
   const dialog = useDialog();
   const ai = useAi();
   const { msgs, groups, busy, view } = ai;
+  const lastMsg = msgs[msgs.length - 1];
+  const orbState: OrbState = !busy ? 'idle' : lastMsg?.role === 'assistant' && lastMsg.text ? 'answering' : 'thinking';
   const [input, setInput] = useState('');
   const [tab, setTab] = useState<'chat' | 'board'>('chat');
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -407,7 +412,7 @@ export default function Assistant() {
     <div className={cx('flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-ink-900/90 p-0 shadow-xl', frame ? 'h-full' : 'h-[calc(100dvh-27rem)] min-h-[340px] lg:sticky lg:top-6 lg:h-[calc(100dvh-3rem)]')}>
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <AiOrb size={34} />
+          <AiOrb size={34} state={orbState} />
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold leading-tight text-white">Squad AI</p>
             <EngineStatus engine={engine} label={engineLabel} model={ai.model} busy={busy} />

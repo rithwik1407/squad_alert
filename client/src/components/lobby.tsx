@@ -12,6 +12,7 @@ import { useToast } from './Toast';
 import { OpenBgmiButton } from './OpenBgmi';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { CountdownRing } from './three/CountdownRing';
+import { useTilt } from '@/lib/useTilt';
 
 /* ---------------------------------------------------------------------------------------------
  * The "match lobby" building blocks for Home: greeting bar, next-drop hero with a live progress
@@ -159,7 +160,7 @@ export function RoomCard({ m, waiting }: { m: Match; waiting?: string }) {
     );
   }
   return (
-    <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4, ease }}>
+    <motion.div data-keep-clear initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4, ease }}>
       <div className="flex gap-2">
         <CopyField label="Room ID" value={m.roomId} />
         <CopyField label="Pass" value={m.roomPassword} />
@@ -282,6 +283,7 @@ function statusOf(m: Match): { label: string; tone: string } {
 
 /** A sideways-scrolling rail of tonight's matches (or any list): time, map, title and a status dot. */
 export function MatchRail({ title, matches, empty, action }: { title: string; matches: Match[]; empty: string; action?: ReactNode }) {
+  const tilt = useTilt<HTMLAnchorElement>();
   return (
     <section aria-label={title}>
       <div className="mb-3 flex items-end justify-between gap-3">
@@ -297,8 +299,8 @@ export function MatchRail({ title, matches, empty, action }: { title: string; ma
             return (
               <motion.div key={m.id} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05, duration: 0.45, ease }}
                 className="w-[78%] shrink-0 snap-start sm:w-64">
-                <Link to={`/matches/${m.id}`}
-                  className="group relative block overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-900 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-ember-400/40 active:scale-[.98]">
+                <Link to={`/matches/${m.id}`} {...tilt}
+                  className="tilt group block overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-900 transition-[border-color] duration-200 hover:border-ember-400/40">
                   <div className="relative h-20 overflow-hidden">
                     <div className="absolute inset-0 opacity-70 transition-transform duration-500 group-hover:scale-105"><MapArt map={m.map} /></div>
                     <div className="absolute inset-0 bg-gradient-to-t from-ink-900 to-transparent" />

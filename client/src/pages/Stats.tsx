@@ -33,7 +33,12 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const axis = { stroke: MUTED, fontSize: 11, tickLine: false, axisLine: false } as const;
 
+/** Charts draw in once, when the page opens; live refreshes after that update without replaying the animation. */
+const opened = { at: 0 };
+const drawing = () => performance.now() - opened.at < 2500;
+
 export default function Stats() {
+  useState(() => { opened.at = performance.now(); return 0; });
   const { user } = useAuth();
   const me = useQuery({ queryKey: ['mystats'], queryFn: api.myStats });
   const team = useQuery({ queryKey: ['teamstats'], queryFn: api.teamStats });
@@ -298,9 +303,9 @@ export default function Stats() {
                             { name: 'Team avg', color: '#a1a1aa', value: Number(d.teamAvg), dashed: true },
                           ]} />;
                         }} />
-                        <Area type="monotone" dataKey="teamAvg" stroke="#a1a1aa" strokeWidth={2} strokeDasharray="5 4" fill="none" dot={false} animationDuration={900} />
+                        <Area type="monotone" dataKey="teamAvg" stroke="#a1a1aa" strokeWidth={2} strokeDasharray="5 4" fill="none" dot={false} animationDuration={900} isAnimationActive={drawing()} />
                         <Area type="monotone" dataKey={myId} stroke={ORANGE} strokeWidth={2.5} fill="url(#meFill)" connectNulls
-                          dot={{ r: 4, fill: ORANGE, stroke: '#111118', strokeWidth: 2 }} activeDot={{ r: 7, stroke: '#111118', strokeWidth: 2 }} animationDuration={1100} />
+                          dot={{ r: 4, fill: ORANGE, stroke: '#111118', strokeWidth: 2 }} activeDot={{ r: 7, stroke: '#111118', strokeWidth: 2 }} animationDuration={1100} isAnimationActive={drawing()} />
                       </AreaChart>
                     ) : (
                       <LineChart key={`team-${metric}`} data={trend} margin={{ left: -14, right: 8, top: 8 }} onClick={pickFromChart} style={{ cursor: 'pointer' }}>
@@ -317,7 +322,7 @@ export default function Stats() {
                         {visible.map((p) => (
                           <Line key={p.id} type="monotone" dataKey={p.id} name={nameOf(p)} stroke={p.color} strokeWidth={hoverPlayer === p.id ? 3.5 : 2}
                             strokeOpacity={lineOpacity(p.id)} connectNulls dot={{ r: 3.5, fill: p.color, stroke: '#111118', strokeWidth: 2, fillOpacity: lineOpacity(p.id) }}
-                            activeDot={{ r: 6, stroke: '#111118', strokeWidth: 2 }} animationDuration={1100} />
+                            activeDot={{ r: 6, stroke: '#111118', strokeWidth: 2 }} animationDuration={1100} isAnimationActive={drawing()} />
                         ))}
                       </LineChart>
                     )}
@@ -373,11 +378,11 @@ export default function Stats() {
                             value: Number(pl.value), dashed: pl.dataKey === 'teamAvg',
                           })).sort((a, b) => b.value - a.value)} />;
                         }} />
-                        <Radar dataKey="teamAvg" stroke="#a1a1aa" strokeDasharray="4 3" fill="none" animationDuration={900} />
+                        <Radar dataKey="teamAvg" stroke="#a1a1aa" strokeDasharray="4 3" fill="none" animationDuration={900} isAnimationActive={drawing()} />
                         {radarPlayers.map((p) => (
                           <Radar key={p.id} dataKey={p.id} stroke={view === 'me' ? ORANGE : p.color} strokeWidth={2}
                             fill={view === 'me' ? ORANGE : p.color} fillOpacity={hoverPlayer && hoverPlayer !== p.id ? 0.03 : view === 'me' ? 0.3 : 0.12}
-                            strokeOpacity={lineOpacity(p.id)} animationDuration={1000} />
+                            strokeOpacity={lineOpacity(p.id)} animationDuration={1000} isAnimationActive={drawing()} />
                         ))}
                       </RadarChart>
                     </ResponsiveContainer>
@@ -398,7 +403,7 @@ export default function Stats() {
                             const d = payload?.[0]?.payload; if (!active || !d) return null;
                             return <TooltipCard title={d.map} subtitle={`${d.games} ${view === 'me' ? 'matches' : 'player games'}`} unit={m.unit} rows={[{ name: `Avg ${m.label.toLowerCase()}`, color: ORANGE, value: d.avg }]} />;
                           }} />
-                          <Bar dataKey="avg" radius={[0, 4, 4, 0]} animationDuration={900} style={{ cursor: 'pointer' }}
+                          <Bar dataKey="avg" radius={[0, 4, 4, 0]} animationDuration={900} isAnimationActive={drawing()} style={{ cursor: 'pointer' }}
                             onClick={(d: { map?: string }) => { if (d?.map) setMap(map === d.map ? 'all' : d.map); }}>
                             {byMap.map((b) => <Cell key={b.map} fill={map === 'all' || map === b.map ? ORANGE : 'rgba(255,138,31,.3)'} />)}
                           </Bar>
