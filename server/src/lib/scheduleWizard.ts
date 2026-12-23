@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { DayAvailability, Match, ScheduleDraft, Squad, SQUAD_SIZE, Team, User, MAP_TBD, type DayChoice, type ScheduleDraftDoc } from '../models/index.js';
+import { DayAvailability, timeRange, Match, ScheduleDraft, Squad, SQUAD_SIZE, Team, User, MAP_TBD, type DayChoice, type ScheduleDraftDoc } from '../models/index.js';
 import { enqueueImmediate, type QueueLike } from '../scheduler/queue.js';
 import { config } from '../config.js';
 import { createMatchBatch, planFromSchedule, type NewMatch } from './scheduleImport.js';
@@ -116,13 +116,13 @@ export async function teamMembers(teamId: unknown, date?: string): Promise<Membe
   const ids = (team?.memberIds ?? []).map(String);
   const [users, avail] = await Promise.all([
     User.find({ _id: { $in: ids } }).select('ign name').lean(),
-    date ? DayAvailability.find({ teamId, date, userId: { $in: ids } }).select('userId choice note').lean() : Promise.resolve([]),
+    date ? DayAvailability.find({ teamId, date, userId: { $in: ids } }).select('userId choice note from to').lean() : Promise.resolve([]),
   ]);
   const byId = new Map(users.map((u) => [String(u._id), u]));
   const av = new Map(avail.map((a) => [String(a.userId), a]));
   return ids.filter((x) => byId.has(x)).map((x) => ({
     id: x, label: byId.get(x)!.ign || byId.get(x)!.name || 'Player',
-    avail: av.get(x)?.choice ?? null, note: av.get(x)?.note ?? '',
+    avail: av.get(x)?.choice ?? null, note: timeRange(av.get(x)?.from, av.get(x)?.to) || (av.get(x)?.note ?? ''),
   }));
 }
 
@@ -130,7 +130,7 @@ export function squadScreen(d: ScheduleDraftDoc, members: Member[]): Screen {
   const id = String(d._id);
   const picked = new Set(d.squadIds.map(String));
   const plan = draftPlan(d).filter((p) => p.startAt.getTime() > Date.now());
-  const rows: Button[][] = members.map((m, i) => [btn(`${picked.has(m.id) ? '✅' : '⬜'} ${m.label}${m.avail ? ` · ${AVAIL_TAG[m.avail]}` : ''}`.slice(0, 48), id, 'p', i)]);
+  const rows: Button[][] = members.map((m, i) => [btn(`${picked.has(m.id) ? '✅' : '⬜'} ${m.label}${m.avail ? ` · ${AVAIL_TAG[m.avail]}` : ''}${m.avail && m.avail !== 'off' && m.note ? ` ${m.note}` : ''}`.slice(0, 60), id, 'p', i)]);
   const out = members.filter((m) => m.avail === 'off');
   return {
     text: [

@@ -9,8 +9,9 @@ import type { Recipient } from '../notifications/types.js';
 /**
  * Daily availability → everyone else on the team hears about it: "BITTU · EG 9–11 PM today · after 9:30".
  * Push first; teammates with no push device get it on Telegram (through the player bot where they share the
- * captain's chat). A player who taps around is only announced once: we wait a short moment and send their final
- * choice. Members who turned off "Teammates' availability" in Settings get nothing.
+ * captain's chat). Sent the moment the player picks. If they change it again soon after, push replaces the earlier
+ * notification (same tag) and Telegram edits the earlier message instead of sending another, so nobody gets a pile.
+ * Members who turned off "Teammates' availability" in Settings get nothing.
  */
 
 export const CHOICE_LABEL: Record<DayChoice, string> = {
@@ -36,7 +37,7 @@ export function availabilityNote(teamId: string, ign: string, date: string, choi
   const n = note.replace(/\s+/g, ' ').trim();
   return {
     title: `${short(ign) || 'Teammate'} · availability`,
-    body: `${CHOICE_LABEL[choice]} ${dayWord(date, now)}${n ? ` · "${n.length > 80 ? `${n.slice(0, 77)}…` : n}"` : ''}`,
+    body: `${CHOICE_LABEL[choice]} ${dayWord(date, now)}${n ? ` · ${n.length > 80 ? `${n.slice(0, 77)}…` : n}` : ''}`,
     url: '/',
     tag: `avail-${teamId}-${date}-${ign}`,
     emoji: EMOJI[choice],
@@ -47,6 +48,10 @@ export interface AvailChannels {
   push: (r: Recipient, n: AvailNote) => Promise<boolean>;
   telegram: (r: Recipient, n: AvailNote) => Promise<boolean>;
 }
+
+/** Recent Telegram announcements per chat + player + day, so a quick change edits the message instead. */
+const recentTg = new Map<string, { messageId: number; at: number }>();
+const EDIT_WINDOW_MS = 15 * 60_000;
 
 export const availChannels: AvailChannels = {
   async push(r, n) {
@@ -63,12 +68,25 @@ export const availChannels: AvailChannels = {
   async telegram(r, n) {
     if (!config.telegram.botToken || !r.telegramChatId) return false;
     const url = new URL('/', config.clientUrl).toString();
-    const send = () => telegramApi('sendMessage', {
+    const body = {
       chat_id: r.telegramChatId,
       text: `${n.emoji} <b>${esc(n.title.replace(' · availability', ''))}</b>: ${esc(n.body)}`,
       parse_mode: 'HTML',
       ...(url.startsWith('https://') ? { reply_markup: { inline_keyboard: [[{ text: 'Open availability', url }]] } } : {}),
-    });
+    };
+    const key = `${r.telegramChatId}:${n.tag}`;
+    const send = async () => {
+      const prev = recentTg.get(key);
+      if (prev && Date.now() - prev.at < EDIT_WINDOW_MS) {
+        try {
+          await telegramApi('editMessageText', { ...body, message_id: prev.messageId });
+          prev.at = Date.now();
+          return;
+        } catch { /* too old, deleted or unchanged: send a fresh one */ }
+      }
+      const res = await telegramApi('sendMessage', body) as { result?: { message_id?: number } };
+      if (res.result?.message_id) recentTg.set(key, { messageId: res.result.message_id, at: Date.now() });
+    };
     if (await sharesCaptainChat(r).catch(() => false)) await withBot('player', send); else await send();
     return true;
   },
@@ -99,20 +117,7 @@ export async function sendAvailability(teamId: string, senderId: string, ign: st
   }
 }
 
-/** Debounced: a player's last choice within the window is the one announced. */
-const pending = new Map<string, NodeJS.Timeout>();
-export const ANNOUNCE_DELAY_MS = 20_000;
-
-export function notifyAvailability(teamId: string, senderId: string, ign: string, date: string, choice: DayChoice, note: string, delayMs = ANNOUNCE_DELAY_MS) {
-  const key = `${senderId}:${date}`;
-  clearTimeout(pending.get(key));
-  const t = setTimeout(() => { pending.delete(key); void sendAvailability(teamId, senderId, ign, date, choice, note); }, delayMs);
-  t.unref?.();
-  pending.set(key, t);
-}
-
-export function cancelAvailabilityNotice(senderId: string, date: string) {
-  const key = `${senderId}:${date}`;
-  clearTimeout(pending.get(key));
-  pending.delete(key);
+/** Announce right away (in the background, the API answers the player at once). */
+export function notifyAvailability(teamId: string, senderId: string, ign: string, date: string, choice: DayChoice, detail: string) {
+  void sendAvailability(teamId, senderId, ign, date, choice, detail);
 }

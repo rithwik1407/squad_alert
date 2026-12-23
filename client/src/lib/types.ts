@@ -452,7 +452,7 @@ export interface DayBoard {
   date: string;
   days: string[];
   choices: DayChoice[];
-  mine: { choice: DayChoice; note: string } | null;
+  mine: { choice: DayChoice; note: string; from: string; to: string } | null;
   myDays: Record<string, DayChoice>;
-  board: { userId: string; ign: string; avatar: string; choice: DayChoice | null; note: string; updatedAt: string | null }[];
+  board: { userId: string; ign: string; avatar: string; choice: DayChoice | null; note: string; from: string; to: string; time: string; updatedAt: string | null }[];
 }
