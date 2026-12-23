@@ -25,6 +25,13 @@ const ORDER: DayChoice[] = ['full', 'eg', 'late', 'maybe', 'off'];
 
 const short = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
 
+/** Scrim-night times every 30 min, 5 PM → 4 AM (after midnight comes last). */
+const TIMES = Array.from({ length: 23 }, (_, i) => {
+  const mins = (17 * 60 + i * 30) % (24 * 60);
+  const h = Math.floor(mins / 60); const m = mins % 60;
+  return { v: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, label: `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}` };
+});
+
 function dayLabel(d: string, i: number) {
   if (i === 0) return 'Today';
   if (i === 1) return 'Tomorrow';
@@ -58,7 +65,7 @@ export function useAvailGuard(startAt?: string) {
     if (alreadyPicked || a?.choice !== 'off') return pick();
     const name = short(a.ign);
     void dialog.confirm(`${name} is not available`, {
-      text: `${name} said Not available for ${date === q.data?.days[0] ? 'today' : 'this day'}${a.note ? `: "${a.note}"` : ''}. Pick them anyway?`,
+      text: `${name} said Not available for ${date === q.data?.days[0] ? 'today' : 'this day'}${a.note ? ` ("${a.note}")` : ''}. Pick them anyway?`,
       confirmLabel: 'Pick anyway',
     }).then((ok) => { if (ok && !pick()) toast.error('Squad is full. Unpick someone first.'); });
     return true;
@@ -81,17 +88,18 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
   const data = q.data ?? (date ? undefined : today.data);
   const days = today.data?.days ?? [];
   const [saving, setSaving] = useState<DayChoice | null>(null);
-  const [note, setNote] = useState('');
-  const savedNote = data?.mine?.note ?? '';
-  useEffect(() => { setNote(savedNote); }, [savedNote, data?.date]);
+  const savedFrom = data?.mine?.from ?? ''; const savedTo = data?.mine?.to ?? '';
+  const [from, setFrom] = useState(''); const [to, setTo] = useState('');
+  useEffect(() => { setFrom(savedFrom); setTo(savedTo); }, [savedFrom, savedTo, data?.date]);
 
-  async function saveNote() {
-    if (!data?.mine || note.trim() === savedNote) return;
+  /** Save the custom time window as soon as it's picked (keeps the current choice). */
+  async function saveTime(nextFrom: string, nextTo: string) {
+    if (!data?.mine || data.mine.choice === 'off') return;
+    setFrom(nextFrom); setTo(nextTo);
     try {
-      await api.setDayAvailability(data.date, data.mine.choice, note.trim());
-      toast.success(note.trim() ? 'Note saved' : 'Note removed');
+      await api.setDayAvailability(data.date, data.mine.choice, { from: nextFrom, to: nextTo });
       void qc.invalidateQueries({ queryKey: ['dayavail'] });
-    } catch (e) { toast.error(e); }
+    } catch (e) { toast.error(e); setFrom(savedFrom); setTo(savedTo); }
   }
 
   async function choose(choice: DayChoice) {
@@ -100,9 +108,9 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
     const prev = qc.getQueryData<DayBoard>(key);
     setSaving(choice);
     // Show it at once; the server confirms (and the live stream tells teammates).
-    qc.setQueryData<DayBoard>(key, (d) => d && { ...d, mine: { choice, note: d.mine?.note ?? '' } });
+    qc.setQueryData<DayBoard>(key, (d) => d && { ...d, mine: { choice, note: d.mine?.note ?? '', from: choice === 'off' ? '' : from, to: choice === 'off' ? '' : to } });
     try {
-      await api.setDayAvailability(data.date, choice, note.trim());
+      await api.setDayAvailability(data.date, choice, choice === 'off' ? { from: '', to: '' } : { from, to });
       toast.success(`${CHOICES[choice].label} · ${dayLabel(data.date, days.indexOf(data.date))}`);
       void qc.invalidateQueries({ queryKey: ['dayavail'] });
     } catch (e) {
@@ -167,14 +175,33 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
         </div>
       )}
 
-      {canAnswer && (
-        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void saveNote(); }}>
-          <label htmlFor="dayavail-note" className="sr-only">Note for your teammates</label>
-          <input id="dayavail-note" className="input h-11 flex-1 !text-base sm:!text-sm" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)}
-            onBlur={() => void saveNote()} disabled={!mine}
-            placeholder={mine ? 'Add a note: e.g. free after 9:30, only 2 matches' : 'Pick an option first, then add a note'} />
-          <button type="submit" className="btn-ghost h-11 shrink-0 px-4" disabled={!mine || note.trim() === savedNote}>Save</button>
-        </form>
+      {canAnswer && mine && mine !== 'off' && (
+        <div className="mt-2 rounded-xl border border-white/10 bg-black/25 p-3">
+          <p className="mb-2 flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-zinc-400">
+            <Clock className="h-3.5 w-3.5 text-ember-400" aria-hidden />Your time <span className="font-sans font-normal normal-case tracking-normal text-zinc-500">(optional)</span>
+          </p>
+          <div className="flex items-start gap-2">
+            <label className="min-w-0 flex-1">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-500">From</span>
+              <select className="input h-11 w-full !px-3 !text-base sm:!text-sm" value={from} onChange={(e) => void saveTime(e.target.value, to)} aria-label="Available from">
+                <option value="">Any time</option>
+                {TIMES.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}
+              </select>
+            </label>
+            <span className="mt-5 text-zinc-500" aria-hidden>–</span>
+            <label className="min-w-0 flex-1">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-500">To</span>
+              <select className="input h-11 w-full !px-3 !text-base sm:!text-sm" value={to} onChange={(e) => void saveTime(from, e.target.value)} aria-label="Available until">
+                <option value="">Any time</option>
+                {TIMES.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}
+              </select>
+            </label>
+            {(from || to) && (
+              <button type="button" className="mt-5 grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 text-zinc-400 hover:bg-white/5 hover:text-white"
+                onClick={() => void saveTime('', '')} aria-label="Clear time"><X className="h-4 w-4" aria-hidden /></button>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Team board */}
@@ -194,10 +221,13 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
                   </li>
                 ))}
               </ul>
-              {people.some((p) => p.note) && (
+              {people.some((p) => p.time || p.note) && (
                 <ul className="mt-2 space-y-1 border-t border-white/[0.06] pt-2 text-[11px] text-zinc-400">
-                  {people.filter((p) => p.note).map((p) => (
-                    <li key={p.userId} className="break-words"><span className="font-semibold text-zinc-200">{short(p.ign)}:</span> “{p.note}”</li>
+                  {people.filter((p) => p.time || p.note).map((p) => (
+                    <li key={p.userId} className="break-words leading-snug">
+                      <span className="font-semibold text-zinc-200">{short(p.ign)}</span>
+                      <span className="block text-zinc-400"><Clock className="mr-1 inline h-3 w-3 -translate-y-px text-zinc-500" aria-hidden />{p.time || p.note}</span>
+                    </li>
                   ))}
                 </ul>
               )}

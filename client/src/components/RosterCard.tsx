@@ -24,7 +24,7 @@ const shortIgn = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
 
 export function RosterCard({ p, line, on, slot, benched, locked, avail, note, day, order, onToggle }: {
   p: Member; line: PlayerLine; on: boolean; slot: number | null; benched: boolean; locked: boolean;
-  avail?: Availability; note?: string; day?: { choice: DayChoice | null; note: string }; order: number; onToggle: () => boolean;
+  avail?: Availability; note?: string; day?: { choice: DayChoice | null; note: string; time?: string }; order: number; onToggle: () => boolean;
 }) {
   const [flipped, setFlipped] = useState(false);
   const controls = useAnimationControls();
@@ -93,7 +93,7 @@ export function RosterCard({ p, line, on, slot, benched, locked, avail, note, da
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5">
                   {day?.choice && !avail ? (
-                    <span className={cx('chip !px-1.5 !py-0.5 ring-1', DAY_CHIP[day.choice])} title={day.note || undefined}>{CHOICES[day.choice].label}</span>
+                    <span className={cx('chip max-w-full truncate !px-1.5 !py-0.5 ring-1', DAY_CHIP[day.choice])} title={day.time || day.note || undefined}>{CHOICES[day.choice].label}{day.time ? ` · ${day.time}` : ''}</span>
                   ) : (
                     <span className={cx('chip !px-1.5 !py-0.5 ring-1', avail ? AVAIL_STYLE[avail].cls : 'bg-white/5 text-zinc-500 ring-white/10')} title={note || undefined}>
                       {avail ? AVAIL_STYLE[avail].label : 'No answer'}

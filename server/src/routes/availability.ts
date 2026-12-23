@@ -2,10 +2,10 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { ah, parse } from '../middleware/handlers.js';
 import { requireAuth } from '../middleware/auth.js';
-import { DAY_CHOICES, DayAvailability, isAdmin, User } from '../models/index.js';
+import { DAY_CHOICES, DayAvailability, isAdmin, timeRange, User } from '../models/index.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { todayIST } from '../lib/schedule.js';
-import { cancelAvailabilityNotice, notifyAvailability } from '../lib/availabilityNotify.js';
+import { notifyAvailability } from '../lib/availabilityNotify.js';
 
 /**
  * Daily scrim availability: every player says, for each day, whether they can play full scrims, only EG
@@ -44,23 +44,29 @@ availabilityRouter.get('/', ah(async (req, res) => {
     .filter((p) => !isAdmin(p) || byUser.has(String(p._id)))
     .map((p) => {
       const r = byUser.get(String(p._id));
-      return { userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', choice: r?.choice ?? null, note: r?.note ?? '', updatedAt: r?.updatedAt ?? null };
+      return {
+        userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', choice: r?.choice ?? null, note: r?.note ?? '',
+        from: r?.from ?? '', to: r?.to ?? '', time: timeRange(r?.from, r?.to), updatedAt: r?.updatedAt ?? null,
+      };
     });
   const mine = byUser.get(String(req.user!._id));
   // My answers for the coming days, so the day tabs can show a tick.
   const myDays = await DayAvailability.find({ teamId, userId: req.user!._id, date: { $in: days } }).select('date choice').lean();
   res.json({
     date, days, choices: DAY_CHOICES,
-    mine: mine ? { choice: mine.choice, note: mine.note } : null,
+    mine: mine ? { choice: mine.choice, note: mine.note, from: mine.from ?? '', to: mine.to ?? '' } : null,
     myDays: Object.fromEntries(myDays.map((d) => [d.date, d.choice])),
     board,
   });
 }));
 
+const hhmm = z.string().regex(/^(|[01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/, 'Time must be HH:MM');
 const putSchema = z.object({
   date: dateSchema,
   choice: z.enum(DAY_CHOICES),
   note: z.string().trim().max(80).optional(),
+  from: hhmm.optional(),
+  to: hhmm.optional(),
 });
 
 availabilityRouter.put('/', ah(async (req, res) => {
@@ -70,20 +76,26 @@ availabilityRouter.put('/', ah(async (req, res) => {
   const before = await DayAvailability.findOne({ teamId, date: body.date, userId: req.user!._id }).lean();
   const doc = await DayAvailability.findOneAndUpdate(
     { teamId, date: body.date, userId: req.user!._id },
-    { $set: { choice: body.choice, ...(body.note !== undefined ? { note: body.note } : {}) } },
+    {
+      $set: {
+        choice: body.choice,
+        ...(body.note !== undefined ? { note: body.note } : {}),
+        // "Not available" has no time window.
+        ...(body.choice === 'off' ? { from: '', to: '' } : { ...(body.from !== undefined ? { from: body.from } : {}), ...(body.to !== undefined ? { to: body.to } : {}) }),
+      },
+    },
     { upsert: true, new: true },
   ).lean();
   // Tell the team (once, after the player settles), only when something actually changed.
-  if (!before || before.choice !== doc.choice || (before.note ?? '') !== (doc.note ?? '')) {
-    notifyAvailability(String(teamId), String(req.user!._id), req.user!.ign, doc.date, doc.choice, doc.note ?? '');
+  if (!before || before.choice !== doc.choice || (before.note ?? '') !== (doc.note ?? '') || (before.from ?? '') !== (doc.from ?? '') || (before.to ?? '') !== (doc.to ?? '')) {
+    notifyAvailability(String(teamId), String(req.user!._id), req.user!.ign, doc.date, doc.choice, timeRange(doc.from, doc.to) || (doc.note ?? ''));
   }
-  res.json({ date: doc.date, choice: doc.choice, note: doc.note });
+  res.json({ date: doc.date, choice: doc.choice, note: doc.note, from: doc.from ?? '', to: doc.to ?? '' });
 }));
 
 availabilityRouter.delete('/', ah(async (req, res) => {
   const teamId = teamIdOf(req);
   const date = parse(dateSchema, req.query.date);
   await DayAvailability.deleteOne({ teamId, date, userId: req.user!._id });
-  cancelAvailabilityNotice(String(req.user!._id), date);
   res.json({ ok: true });
 }));
