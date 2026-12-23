@@ -31,8 +31,8 @@ export function greeting(d = new Date()) {
 
 export const shortIgn = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
 
-/** Big greeting at the top of Home with the player's photo and a role tag. */
-export function GreetingBar({ name, avatar, role, action }: { name: string; avatar?: string; role: string; action?: ReactNode }) {
+/** Big greeting at the top of Home with the player's photo: "Good evening" over their name. */
+export function GreetingBar({ name, avatar, action }: { name: string; avatar?: string; action?: ReactNode }) {
   return (
     <motion.header initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease }}
       className="mb-6 flex items-center gap-4">
@@ -41,7 +41,7 @@ export function GreetingBar({ name, avatar, role, action }: { name: string; avat
         <div className="relative rounded-2xl ring-2 ring-ember-400/70"><Avatar name={name} src={avatar} size={52} /></div>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-display text-xs font-bold uppercase tracking-[0.2em] text-ember-400">{greeting()} · {role}</p>
+        <p className="truncate font-display text-sm font-bold uppercase tracking-[0.2em] text-ember-400">{greeting()},</p>
         <h1 className="truncate text-3xl font-bold leading-tight text-white sm:text-4xl">{shortIgn(name)}</h1>
       </div>
       {action}

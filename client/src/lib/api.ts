@@ -1,4 +1,4 @@
-import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User } from './types';
+import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User, DayBoard, DayChoice } from './types';
 
 /** Empty in production: Vercel rewrites /api/* to the Render backend so the auth cookie stays first-party. */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -91,6 +91,9 @@ export const api = {
   createMatch: (b: Record<string, unknown>) => request<{ match: Match }>('POST', '/matches', b),
   createMatches: (matches: Record<string, unknown>[]) => request<{ matches: Match[]; batchId: string }>('POST', '/matches/bulk', { matches }),
   checkin: () => request<{ matches: CheckinMatch[] }>('GET', '/matches/checkin'),
+  dayAvailability: (date?: string) => request<DayBoard>('GET', `/availability${date ? `?date=${date}` : ''}`),
+  setDayAvailability: (date: string, choice: DayChoice, note?: string) => request<{ date: string; choice: DayChoice; note: string }>('PUT', '/availability', { date, choice, note }),
+  clearDayAvailability: (date: string) => request<{ ok: true }>('DELETE', `/availability?date=${date}`),
   setAvailability: (id: string, status: Availability, note = '') => request('PUT', `/matches/${id}/availability`, { status, note }),
   joining: (id: string) => request('POST', `/matches/${id}/joining`),
   /** slotShared: how many other matches from the same bulk add took the new slot. */
