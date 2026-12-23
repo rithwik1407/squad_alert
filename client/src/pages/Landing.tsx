@@ -10,6 +10,14 @@ import { Logo } from '@/components/Logo';
 import { useToast } from '@/components/Toast';
 import { MapArt } from '@/components/MapArt';
 import { list, item } from '@/lib/motion';
+import { Hero3D } from '@/components/three/Hero3D';
+
+const FEATURES = [
+  { icon: Timer, t: 'T-minus alerts', d: 'Exact, server-side timing' },
+  { icon: Users, t: '4 of 5 picker', d: 'Bench gets nothing' },
+  { icon: BellRing, t: 'Push + Telegram', d: 'Automatic fallback' },
+  { icon: Lock, t: 'Squad lock', d: 'No edits after the ping' },
+];
 
 export default function Landing() {
   const { user, setSession } = useAuth();
@@ -42,32 +50,29 @@ export default function Landing() {
       <motion.div aria-hidden style={{ y: bgY }} className="pointer-events-none absolute inset-0">
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
       </motion.div>
-      <motion.div aria-hidden style={{ x: layer1x, y: layer1y }} className="pointer-events-none absolute -right-60 -top-60 h-[760px] w-[760px] rounded-full bg-[radial-gradient(closest-side,rgba(255,138,31,.28),transparent)]" />
-      <motion.div aria-hidden style={{ x: layer2x, y: layer2y }} className="pointer-events-none absolute -bottom-72 -left-60 h-[720px] w-[720px] rounded-full bg-[radial-gradient(closest-side,rgba(251,191,36,.12),transparent)]" />
+      <motion.div aria-hidden style={{ x: layer1x, y: layer1y }} className="pointer-events-none absolute -right-60 -top-60 h-[760px] w-[760px] rounded-full bg-[radial-gradient(closest-side,rgb(var(--ember-500)/.24),transparent)]" />
+      <motion.div aria-hidden style={{ x: layer2x, y: layer2y }} className="pointer-events-none absolute -bottom-72 -left-60 h-[720px] w-[720px] rounded-full bg-[radial-gradient(closest-side,rgb(var(--ember-300)/.10),transparent)]" />
 
       <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
         <Logo />
         <a href="#auth" className="btn-ghost hidden sm:inline-flex">Sign in</a>
       </header>
 
-      <section ref={heroRef} className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 px-5 pb-16 pt-6 lg:grid-cols-[1.1fr_1fr] lg:pt-14">
-        <motion.div variants={list} initial="initial" animate="animate">
-          <motion.p variants={item} className="eyebrow">BGMI team ops</motion.p>
-          <motion.h1 variants={item} className="mt-3 text-5xl font-bold leading-[0.95] text-white sm:text-7xl">
+      <section ref={heroRef} className="relative z-10 mx-auto grid max-w-6xl items-start gap-x-10 gap-y-6 px-5 pb-16 pt-0 lg:grid-cols-[1.15fr_1fr] lg:pt-4">
+        <motion.div variants={list} initial="initial" animate="animate" className="min-w-0">
+          {/* 3D command-centre: the crest on a glass shield, four lit players beamed together, one on the bench. */}
+          <Hero3D className="-mx-5 h-[250px] sm:mx-0 sm:h-[380px] lg:h-[460px]" />
+          <motion.p variants={item} className="eyebrow -mt-2">BGMI team ops</motion.p>
+          <motion.h1 variants={item} className="mt-2 text-[2.6rem] font-bold leading-[0.95] text-white sm:mt-3 sm:text-7xl">
             Pick your four.<br />
             <span className="bg-gradient-to-r from-ember-300 via-ember-400 to-ember-600 bg-clip-text text-transparent">Ping only them.</span>
           </motion.h1>
-          <motion.p variants={item} className="mt-5 max-w-lg text-base text-zinc-400 sm:text-lg">
+          <motion.p variants={item} className="mt-5 hidden max-w-lg text-base text-zinc-400 sm:block sm:text-lg">
             Schedule scrims, lock in the squad at the last second, and SquadSync alerts exactly those four players two minutes
             before the lobby opens, with the room ID and password. The bench stays quiet.
           </motion.p>
-          <motion.ul variants={list} className="mt-8 grid max-w-lg grid-cols-2 gap-3 text-sm">
-            {[
-              { icon: Timer, t: 'T-minus alerts', d: 'Exact, server-side timing' },
-              { icon: Users, t: '4 of 5 picker', d: 'Bench gets nothing' },
-              { icon: BellRing, t: 'Push + Telegram', d: 'Automatic fallback' },
-              { icon: Lock, t: 'Squad lock', d: 'No edits after the ping' },
-            ].map(({ icon: I, t, d }) => (
+          <motion.ul variants={list} className="mt-8 hidden max-w-lg grid-cols-2 gap-3 text-sm lg:grid">
+            {FEATURES.map(({ icon: I, t, d }) => (
               <motion.li key={t} variants={item} className="glass flex items-start gap-3 p-3">
                 <I className="mt-0.5 h-4 w-4 shrink-0 text-ember-400" aria-hidden />
                 <span><span className="block font-semibold text-white">{t}</span><span className="text-xs text-zinc-500">{d}</span></span>
@@ -85,7 +90,21 @@ export default function Landing() {
           </motion.div>
         </motion.div>
 
-        <AuthCard onDone={(s) => { setSession(s); nav(s.user.teamId ? '/' : '/join'); }} />
+        <div className="lg:sticky lg:top-6 lg:mt-24">
+          <AuthCard onDone={(s) => { setSession(s); nav(s.user.teamId ? '/' : '/join'); }} />
+        </div>
+        <p className="text-base text-zinc-400 sm:hidden">
+          Schedule scrims, lock in the squad at the last second, and SquadSync alerts exactly those four players two minutes
+          before the lobby opens, with the room ID and password. The bench stays quiet.
+        </p>
+        <ul className="grid grid-cols-2 gap-3 text-sm lg:hidden">
+          {FEATURES.map(({ icon: I, t, d }) => (
+            <li key={t} className="glass flex items-start gap-3 p-3">
+              <I className="mt-0.5 h-4 w-4 shrink-0 text-ember-400" aria-hidden />
+              <span><span className="block font-semibold text-white">{t}</span><span className="text-xs text-zinc-500">{d}</span></span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <footer className="relative z-10 mx-auto max-w-6xl px-5 pb-8 text-xs text-zinc-600">
@@ -134,7 +153,7 @@ function AuthCard({ onDone }: { onDone: (s: Session) => void }) {
 
   return (
     <motion.div id="auth" initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.2, type: 'spring', stiffness: 200, damping: 24 }}
-      className="glass gborder w-full max-w-md justify-self-center p-6 shadow-glow sm:p-7 lg:justify-self-end">
+      className="glass gborder mx-auto w-full max-w-md p-6 shadow-glow sm:p-7 lg:mr-0">
       <div role="tablist" aria-label="Sign in or register" className="relative mb-6 grid grid-cols-2 rounded-xl bg-white/[0.04] p-1">
         {(['login', 'register'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErrors({}); }}

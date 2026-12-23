@@ -20,6 +20,7 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@types/three": "^0.170.0",
     "concurrently": "^9.2.5"
   }
 }
