@@ -11,6 +11,8 @@ import { MapArt } from './MapArt';
 import { useToast } from './Toast';
 import { OpenBgmiButton } from './OpenBgmi';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
+import { CountdownRing } from './three/CountdownRing';
+import { useTilt } from '@/lib/useTilt';
 
 /* ---------------------------------------------------------------------------------------------
  * The "match lobby" building blocks for Home: greeting bar, next-drop hero with a live progress
@@ -71,7 +73,7 @@ export function Countdown({ target, onZero, className }: { target: string; onZer
         <div key={l} className="flex items-end gap-1.5">
           {i > 0 && <span className={cn('pb-5 font-mono text-2xl font-bold', soon ? 'text-ember-400' : 'text-zinc-600')}>:</span>}
           <div className="flex flex-col items-center">
-            <div className={cn('relative grid h-14 w-[3.6rem] place-items-center overflow-hidden rounded-xl border bg-black/50 font-mono text-[2rem] font-bold tabular-nums sm:h-16 sm:w-16 sm:text-4xl',
+            <div className={cn('relative grid h-14 w-[3.6rem] place-items-center overflow-hidden rounded-xl border bg-ink-950/85 font-mono text-[2rem] font-bold tabular-nums sm:h-16 sm:w-16 sm:text-4xl',
               soon ? 'border-ember-400/60 text-ember-300 shadow-[0_0_24px_-4px_rgb(var(--ember-500)/.8)]' : 'border-white/10 text-white')}>
               <motion.span key={v} initial={{ y: i === 2 ? -14 : 0, opacity: i === 2 ? 0 : 1 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.25, ease }}>{v}</motion.span>
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-black/60" />
@@ -158,7 +160,7 @@ export function RoomCard({ m, waiting }: { m: Match; waiting?: string }) {
     );
   }
   return (
-    <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4, ease }}>
+    <motion.div data-keep-clear initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4, ease }}>
       <div className="flex gap-2">
         <CopyField label="Room ID" value={m.roomId} />
         <CopyField label="Pass" value={m.roomPassword} />
@@ -246,7 +248,7 @@ export function NextDrop({ m, members, children, onZero }: { m: Match; members: 
               <span className="text-zinc-600">/</span><span className="capitalize">{m.type}</span>
             </p>
           </div>
-          {!started && <Countdown target={m.startAt} onZero={onZero} />}
+          {!started && <CountdownRing target={m.startAt} className="justify-self-start lg:justify-self-end"><Countdown target={m.startAt} onZero={onZero} /></CountdownRing>}
         </div>
 
         <MatchTracker m={m} className="mt-6" />
@@ -281,6 +283,7 @@ function statusOf(m: Match): { label: string; tone: string } {
 
 /** A sideways-scrolling rail of tonight's matches (or any list): time, map, title and a status dot. */
 export function MatchRail({ title, matches, empty, action }: { title: string; matches: Match[]; empty: string; action?: ReactNode }) {
+  const tilt = useTilt<HTMLAnchorElement>();
   return (
     <section aria-label={title}>
       <div className="mb-3 flex items-end justify-between gap-3">
@@ -296,8 +299,8 @@ export function MatchRail({ title, matches, empty, action }: { title: string; ma
             return (
               <motion.div key={m.id} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05, duration: 0.45, ease }}
                 className="w-[78%] shrink-0 snap-start sm:w-64">
-                <Link to={`/matches/${m.id}`}
-                  className="group relative block overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-900 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-ember-400/40 active:scale-[.98]">
+                <Link to={`/matches/${m.id}`} {...tilt}
+                  className="tilt group block overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-900 transition-[border-color] duration-200 hover:border-ember-400/40">
                   <div className="relative h-20 overflow-hidden">
                     <div className="absolute inset-0 opacity-70 transition-transform duration-500 group-hover:scale-105"><MapArt map={m.map} /></div>
                     <div className="absolute inset-0 bg-gradient-to-t from-ink-900 to-transparent" />

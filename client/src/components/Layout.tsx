@@ -153,9 +153,10 @@ export function Layout() {
         {/* Enter-only page transition (opacity + transform). No exit/wait phase, so a lazy page can never get stuck invisible. */}
         <ErrorBoundary resetKey={loc.pathname}>
           <Suspense fallback={<PageSkeleton />}>
-            <motion.div key={loc.pathname} initial={{ opacity: 0, y: 18, scale: 0.985, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none', transform: 'none' } }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+            <span key={`wipe-${loc.pathname}`} className="hud-wipe" aria-hidden />
+            <motion.div key={loc.pathname} initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
               <Outlet />
             </motion.div>
           </Suspense>

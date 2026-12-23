@@ -25,6 +25,7 @@ import { JoinButton } from './Dashboard';
 import { AVAIL_STYLE } from '@/components/CheckinBoard';
 import { Modal, useDialog } from '@/components/Modal';
 import { OrganizerDetails } from '@/components/OrganizerCard';
+import { RadarPulse } from '@/components/RadarPulse';
 import { ScrimEditor } from '@/components/ScrimEditor';
 import { useSeriesFor } from '@/lib/useScrims';
 
@@ -71,6 +72,7 @@ export default function MatchDetail() {
 
         <SeriesCard name={m.tournamentName} />
 
+        {isCaptain && <RadarPulse m={m} members={everyone} />}
         {isCaptain && <CaptainActions m={m} members={members} />}
 
         <Card>
@@ -117,7 +119,7 @@ function RoomBox({ m }: { m: Match }) {
   if (!m.roomId) return <p className="text-sm text-zinc-400">Room details not posted yet.</p>;
   const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast.success('Copied'));
   return (
-    <div className="flex flex-wrap gap-2">
+    <div data-keep-clear className="flex flex-wrap gap-2">
       {[['Room', m.roomId], ['Pass', m.roomPassword || '-'], ...(m.slot ? [['Slot', m.slot]] : [])].map(([k, v]) => (
         <button key={k} onClick={() => copy(v)} className="flex items-center gap-2 rounded-xl bg-black/50 px-3 py-2 ring-1 ring-ember-400/30 hover:ring-ember-400/60" aria-label={`Copy ${k}`}>
           <KeyRound className="h-4 w-4 text-ember-400" aria-hidden />

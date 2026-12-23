@@ -104,6 +104,7 @@ function useNow(active: boolean, every = 1000) {
 export function TeamChat() {
   const { user, team } = useAuth();
   const [open, setOpen] = useState(false);
+  const keepClear = useKeepClear();
   // Opened from a chat notification (/?chat=1): open the chat and tidy the address.
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -142,7 +143,7 @@ export function TeamChat() {
   return (
     <>
       <AnimatePresence>
-        {!open && (
+        {!open && !keepClear && (
           <motion.button
             key="chat-fab"
             type="button"
@@ -604,4 +605,31 @@ function MuteRow({ member, mute }: { member: Member; mute?: ChatMute }) {
       </div>
     </motion.li>
   );
+}
+
+/**
+ * True while room details (anything marked data-keep-clear: room ID, password, slot) sit in the lower part of the
+ * screen, where the floating chat button would cover them. The button steps aside until they scroll away.
+ */
+function useKeepClear() {
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const seen = new Set<Element>();
+    const hits = new Set<Element>();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) { if (e.isIntersecting) hits.add(e.target); else hits.delete(e.target); }
+      setBlocked(hits.size > 0);
+    }, { rootMargin: '-45% 0px 0px 0px' });
+    const scan = () => {
+      document.querySelectorAll('[data-keep-clear]').forEach((el) => { if (!seen.has(el)) { seen.add(el); io.observe(el); } });
+      for (const el of [...seen]) if (!el.isConnected) { io.unobserve(el); seen.delete(el); hits.delete(el); }
+      setBlocked(hits.size > 0);
+    };
+    scan();
+    let pending = 0;
+    const mo = new MutationObserver(() => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; scan(); }); });
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => { io.disconnect(); mo.disconnect(); cancelAnimationFrame(pending); };
+  }, []);
+  return blocked;
 }

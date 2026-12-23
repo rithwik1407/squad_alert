@@ -14,6 +14,7 @@ import { useToast } from '@/components/Toast';
 import { EmptyState } from '@/components/EmptyState';
 import { RosterCard, SquadSlot } from '@/components/RosterCard';
 import { EMPTY_LINE, usePlayerStats } from '@/lib/usePlayerStats';
+import { SquadStage } from '@/components/three/SquadStage';
 
 export default function SquadSelect() {
   const { id = '' } = useParams();
@@ -25,6 +26,8 @@ export default function SquadSelect() {
   const m = q.data;
   const sel = useSquadSelection(m?.squad?.selectedIds, `${m?.id}:${m?.squad?.updatedAt}`);
   const [saving, setSaving] = useState(false);
+  /** Bumped when the squad is confirmed: the stage snaps the four together with a shockwave. */
+  const [shock, setShock] = useState(0);
   const members = useMemo(() => team?.members ?? [], [team]);
   const { lines } = usePlayerStats();
   const byId = useMemo(() => new Map(members.map((p) => [p.id, p])), [members]);
@@ -41,6 +44,7 @@ export default function SquadSelect() {
       await qc.invalidateQueries({ queryKey: ['match', id] });
       qc.invalidateQueries({ queryKey: ['matches'] });
       if (confirm) {
+        setShock((n) => n + 1);
         celebrate();
         toast.success(`Squad confirmed. ${sel.selected.length} player${sel.selected.length === 1 ? '' : 's'} get pinged at ${timeIST(m!.notifyAt)}.`);
       } else toast.info('Draft saved');
@@ -63,6 +67,9 @@ export default function SquadSelect() {
         <Card><EmptyState title="Not enough players" text="You need players on the team first. New players register on the sign-in page and the admin approves them." /></Card>
       ) : (
         <>
+          <SquadStage players={members} selected={sel.selected} full={sel.full} locked={locked || (Boolean(m.squad?.confirmed) && !dirty && shock > 0)} shock={shock}
+            className="mb-5 h-[210px] sm:h-[320px]"
+            onPick={(pid) => { const ok = sel.toggle(pid); if (!ok) toast.error(`Squad is full (${SQUAD_SIZE}/${SQUAD_SIZE}). Tap a picked player to swap.`); }} />
           {/* Lineup: the 4 squad slots fill left to right as players are picked. */}
           <section className="glass mb-6 p-3 sm:p-4" aria-label="Squad lineup">
             <div className="mb-3 flex items-center justify-between">

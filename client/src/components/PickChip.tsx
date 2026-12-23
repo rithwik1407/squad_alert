@@ -18,13 +18,13 @@ export function PickChip({ p, on, benched, onToggle, slot }: { p: Member; on: bo
       whileTap={{ scale: 0.94 }}
       transition={spring}
       onClick={() => { if (!onToggle()) controls.start(shake); }}
-      className={cx('relative flex w-[92px] flex-col items-center gap-1.5 overflow-hidden rounded-lg border p-2 pb-2.5 text-center transition-[border-color,background-color,box-shadow,filter] duration-200',
+      className={cx('relative flex h-[104px] w-[92px] shrink-0 flex-col items-center gap-1.5 overflow-hidden rounded-lg border p-2 pb-2.5 text-center transition-[border-color,background-color,box-shadow,filter] duration-200',
         on ? 'border-ember-400/80 bg-ember-500/10 shadow-glow' : 'border-dashed border-white/15 bg-white/[0.02] hover:border-white/30',
         benched && 'grayscale')}
     >
       {on && <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ember-500/25 to-transparent" />}
       <span className="relative overflow-hidden rounded-md ring-1 ring-white/10"><Avatar name={p.ign} src={p.avatar} size={52} dim={benched} /></span>
-      <span className={cx('relative w-full truncate font-display text-sm font-bold uppercase', on ? 'text-white' : 'text-zinc-300')}>{p.ign.replace(/^RARE丨/, '')}</span>
+      <span className={cx('relative w-full truncate font-display text-sm font-bold uppercase', on ? 'text-white' : 'text-zinc-300')}>{p.ign.replace(/^RARE\s*[|丨]\s*/i, '')}</span>
       <AnimatePresence>
         {on && (
           <motion.span key="tick" initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }} transition={spring}

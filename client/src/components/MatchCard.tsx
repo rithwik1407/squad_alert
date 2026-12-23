@@ -3,7 +3,8 @@ import { motion } from 'framer-motion';
 import { BellRing, ChevronRight, MapPin } from 'lucide-react';
 import type { Match } from '@/lib/types';
 import { relativeDay, timeIST } from '@/lib/time';
-import { item, spring } from '@/lib/motion';
+import { item } from '@/lib/motion';
+import { useTilt } from '@/lib/useTilt';
 import { MapArt } from './MapArt';
 import { LockBadge, StatusChip } from './ui';
 
@@ -24,9 +25,10 @@ export function NotifyChips({ m }: { m: Match }) {
 }
 
 export function MatchCard({ m, to }: { m: Match; to?: string }) {
+  const tilt = useTilt<HTMLAnchorElement>();
   return (
-    <motion.div variants={item} whileHover={{ y: -3 }} whileTap={{ scale: 0.985 }} transition={spring}>
-      <Link to={to ?? `/matches/${m.id}`} className="glass gborder group flex overflow-hidden focus-visible:ring-2">
+    <motion.div variants={item}>
+      <Link to={to ?? `/matches/${m.id}`} {...tilt} className="tilt glass gborder group flex overflow-hidden focus-visible:ring-2">
         <div className="relative w-24 shrink-0 sm:w-32">
           <MapArt map={m.map} />
           <span className="absolute bottom-2 left-2 font-display text-xs font-bold uppercase tracking-wider text-white/90">{m.map === 'TBD' ? 'Map TBD' : m.map}</span>

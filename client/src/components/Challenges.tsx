@@ -1,3 +1,4 @@
+import { FaceStack } from './FaceStack';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -123,7 +124,7 @@ export function ChallengeCheck({ run, highlight }: { run: ChallengeRun; highligh
         <BadgeIcon emoji={c.badge.emoji} tier={c.tier} size={36} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-white">{c.title}</p>
-          <p className="truncate text-[11px] text-zinc-400">{run.players.map((p) => p.ign).join(', ')}</p>
+          <FaceStack people={run.players} className="mt-0.5 text-[11px] text-zinc-400" />
         </div>
         <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Step {run.ask === 'begun' ? 1 : 2} of 2</span>
       </div>

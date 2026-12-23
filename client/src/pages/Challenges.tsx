@@ -1,3 +1,4 @@
+import { FaceStack } from '@/components/FaceStack';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -94,10 +95,12 @@ export default function Challenges() {
                   const s = STATUS[r.status];
                   return (
                     <li key={r.id} className="flex items-center gap-3 p-3 sm:p-4">
-                      <BadgeIcon emoji={r.challenge.badge.emoji} tier={r.challenge.tier} size={34} dim={r.status !== 'completed'} />
+                      {r.status === 'completed'
+                        ? <span className="medal-flip shrink-0"><BadgeIcon emoji={r.challenge.badge.emoji} tier={r.challenge.tier} size={34} /></span>
+                        : <BadgeIcon emoji={r.challenge.badge.emoji} tier={r.challenge.tier} size={34} dim />}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-white">{r.challenge.title}</p>
-                        <p className="truncate text-[11px] text-zinc-500">{r.players.map((p) => p.ign).join(', ')}{r.createdAt ? ` · ${ago(r.createdAt)}` : ''}</p>
+                        <p className="flex min-w-0 items-center gap-1 text-[11px] text-zinc-500"><FaceStack people={r.players} size={20} className="min-w-0" />{r.createdAt && <span className="shrink-0">· {ago(r.createdAt)}</span>}</p>
                       </div>
                       <span className={cx('flex shrink-0 items-center gap-1 text-[11px] font-semibold', s.cls)}><s.icon className="h-3.5 w-3.5" aria-hidden /><span className="sr-only sm:not-sr-only">{s.label}</span></span>
                     </li>
