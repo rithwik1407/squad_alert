@@ -11,6 +11,7 @@ import { MapArt } from './MapArt';
 import { useToast } from './Toast';
 import { OpenBgmiButton } from './OpenBgmi';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
+import { CountdownRing } from './three/CountdownRing';
 
 /* ---------------------------------------------------------------------------------------------
  * The "match lobby" building blocks for Home: greeting bar, next-drop hero with a live progress
@@ -71,7 +72,7 @@ export function Countdown({ target, onZero, className }: { target: string; onZer
         <div key={l} className="flex items-end gap-1.5">
           {i > 0 && <span className={cn('pb-5 font-mono text-2xl font-bold', soon ? 'text-ember-400' : 'text-zinc-600')}>:</span>}
           <div className="flex flex-col items-center">
-            <div className={cn('relative grid h-14 w-[3.6rem] place-items-center overflow-hidden rounded-xl border bg-black/50 font-mono text-[2rem] font-bold tabular-nums sm:h-16 sm:w-16 sm:text-4xl',
+            <div className={cn('relative grid h-14 w-[3.6rem] place-items-center overflow-hidden rounded-xl border bg-ink-950/85 font-mono text-[2rem] font-bold tabular-nums sm:h-16 sm:w-16 sm:text-4xl',
               soon ? 'border-ember-400/60 text-ember-300 shadow-[0_0_24px_-4px_rgb(var(--ember-500)/.8)]' : 'border-white/10 text-white')}>
               <motion.span key={v} initial={{ y: i === 2 ? -14 : 0, opacity: i === 2 ? 0 : 1 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.25, ease }}>{v}</motion.span>
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-black/60" />
@@ -246,7 +247,7 @@ export function NextDrop({ m, members, children, onZero }: { m: Match; members: 
               <span className="text-zinc-600">/</span><span className="capitalize">{m.type}</span>
             </p>
           </div>
-          {!started && <Countdown target={m.startAt} onZero={onZero} />}
+          {!started && <CountdownRing target={m.startAt} className="justify-self-start lg:justify-self-end"><Countdown target={m.startAt} onZero={onZero} /></CountdownRing>}
         </div>
 
         <MatchTracker m={m} className="mt-6" />
