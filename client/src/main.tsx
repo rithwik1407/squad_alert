@@ -9,8 +9,10 @@ import { DialogProvider } from './components/Modal';
 import { TooltipProvider } from './components/ui/tooltip';
 import { installSparks } from './lib/spark';
 import { startIntro3D } from './lib/intro3d';
+import { installSounds } from './lib/sound';
 
 installSparks();
+installSounds();
 startIntro3D();
 import { App } from './App';
 import { EmberCursor } from './components/EmberCursor';
