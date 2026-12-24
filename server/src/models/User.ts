@@ -36,6 +36,10 @@ const userSchema = new Schema(
     telegramBot: { type: String, enum: ['main', 'player'], default: 'main' },
     whatsappNumber: { type: String, default: null },
     notifyPrefs: { type: notifyPrefsSchema, default: () => ({}) },
+    /** App tap / opening sounds turned off. Players need the admin's approval for this. */
+    soundsOff: { type: Boolean, default: false },
+    /** When a player asked to turn sounds off (pending the admin's approval); null when no request is open. */
+    soundsOffRequestedAt: { type: Date, default: null },
     /** App accent colour, so it follows the account to every phone and laptop. '' = default (ember). */
     accent: { type: String, enum: ['', 'ember', 'cyan', 'lime', 'pink', 'violet', 'red'], default: '' },
   },

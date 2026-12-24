@@ -1,4 +1,3 @@
-import { setSoundsOn, soundsOn } from '@/lib/sound';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AccentPicker } from '@/components/AccentPicker';
 import { useNavigate } from 'react-router-dom';
@@ -53,7 +52,16 @@ export default function Settings() {
   if (!user) return null;
 
   const prefs = user.notifyPrefs;
-  const [sound, setSound] = useState(soundsOn);
+  const soundPending = Boolean(user?.soundsOffRequestedAt);
+  const soundOn = !user?.soundsOff;
+  const setSounds = async (on: boolean) => {
+    try {
+      const r = await api.setSoundsOff(!on);
+      await refresh();
+      if (r.pending) toast.success('Request sent. Sounds stay on until the admin approves.');
+      else toast.success(on ? 'Sounds on' : 'Sounds off');
+    } catch (e) { toast.error(e); }
+  };
   const setPref = async (k: keyof typeof prefs, v: boolean) => {
     try { await api.updateMe({ notifyPrefs: { [k]: v } }); await refresh(); } catch (e) { toast.error(e); }
   };
@@ -194,9 +202,19 @@ export default function Settings() {
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ember-500/15 text-ember-300"><Volume2 className="h-5 w-5" aria-hidden /></span>
             <div className="flex-1">
               <h2 className="text-xl font-bold text-white">Sounds</h2>
-              <p className="text-sm text-zinc-400">The RARE sound when you tap an option and when the app opens. Saved on this phone or laptop.</p>
+              <p className="text-sm text-zinc-400">
+                The RARE sound when you tap an option and when the app opens.
+                {!user?.isAdmin && ' Turning it off needs the admin\u2019s approval.'}
+              </p>
+              {soundPending && (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-amber-300">
+                  <span className="relative flex h-2 w-2"><span className="absolute inset-0 animate-ping rounded-full bg-amber-400/60" /><span className="relative h-2 w-2 rounded-full bg-amber-400" /></span>
+                  Waiting for the admin to approve turning sounds off.
+                  <button type="button" className="font-semibold text-zinc-300 underline underline-offset-2 hover:text-white" onClick={() => void setSounds(true)}>Cancel request</button>
+                </p>
+              )}
             </div>
-            <Toggle label="Sounds" on={sound} onChange={(v) => { setSound(v); setSoundsOn(v); }} />
+            <Toggle label="Sounds" on={soundOn} onChange={(v) => { if (!v && soundPending) return; void setSounds(v); }} />
           </div>
         </Card>
 

@@ -136,6 +136,9 @@ export const api = {
 
   updateAccount: (b: { currentPassword: string; email?: string; newPassword?: string }) => request<{ user: User }>('PATCH', '/me/account', b),
   updateMe: (b: Record<string, unknown>) => request<{ user: User }>('PATCH', '/me', b),
+  setSoundsOff: (off: boolean) => request<{ user: User; pending: boolean }>('POST', '/me/sounds', { off }),
+  soundRequests: () => request<{ requests: { userId: string; ign: string; avatar: string; requestedAt: string }[] }>('GET', '/team/sound-requests'),
+  answerSoundRequest: (userId: string, approve: boolean) => request<{ ok: true; soundsOff: boolean }>('POST', `/team/sound-requests/${userId}`, { approve }),
   addFcmToken: (token: string) => request('POST', '/me/fcm-token', { token }),
   removeFcmToken: (token: string) => request('DELETE', '/me/fcm-token', { token }),
   testNotification: () => request<TestNotificationResult>('POST', '/me/test-notification'),

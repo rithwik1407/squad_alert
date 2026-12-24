@@ -9,6 +9,7 @@ import { normalizePhone } from '../lib/phone.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { publicUser } from '../lib/serialize.js';
 import { teamRevision } from '../lib/liveSync.js';
+import { notifyPeople } from '../lib/notifyPeople.js';
 
 export const teamRouter = Router();
 
@@ -93,6 +94,27 @@ const patchSchema = z.object({
   // Keys for retired maps (old clients still send e.g. Sanhok) are accepted and ignored below.
   drops: z.record(z.string(), z.string().trim().max(30)).optional(),
 });
+
+/** Admin: players waiting for approval to turn their app sounds off. */
+teamRouter.get('/sound-requests', requireAdmin, ah(async (req, res) => {
+  const users = await User.find({ teamId: req.user!.teamId, soundsOffRequestedAt: { $ne: null } })
+    .select('ign avatar soundsOffRequestedAt').sort({ soundsOffRequestedAt: 1 }).lean();
+  res.json({ requests: users.map((u) => ({ userId: String(u._id), ign: u.ign, avatar: u.avatar ?? '', requestedAt: u.soundsOffRequestedAt })) });
+}));
+
+teamRouter.post('/sound-requests/:userId', requireAdmin, ah(async (req, res) => {
+  const { approve } = parse(z.object({ approve: z.boolean() }), req.body);
+  const u = await User.findOne({ _id: req.params.userId, teamId: req.user!.teamId });
+  if (!u || !u.soundsOffRequestedAt) throw notFound('No open request from this player');
+  u.set({ soundsOff: approve ? true : u.soundsOff, soundsOffRequestedAt: null });
+  await u.save();
+  void notifyPeople([String(u._id)], {
+    title: approve ? 'Sounds turned off' : 'Sound request denied',
+    body: approve ? 'The admin approved: app sounds are now off for you.' : 'The admin kept app sounds on for you.',
+    url: '/settings', tag: `sound-req-${u._id}`, kind: 'sound-request', button: 'Open Settings',
+  });
+  res.json({ ok: true, soundsOff: u.soundsOff });
+}));
 
 teamRouter.patch('/', requireCaptain, ah(async (req, res) => {
   const body = parse(patchSchema, req.body);

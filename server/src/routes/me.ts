@@ -14,6 +14,8 @@ import { AVATAR_DATA_MAX, AVATAR_DATA_URL, normalizeAvatarUrl } from '../lib/ava
 import { badRequest, conflict, forbidden } from '../lib/errors.js';
 import { defaultProviders } from '../notifications/providers.js';
 import { mongoDispatchRepo } from '../scheduler/repo.js';
+import { notifyPeople } from '../lib/notifyPeople.js';
+import { touchTeam } from '../lib/liveSync.js';
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -48,6 +50,34 @@ meRouter.patch('/', ah(async (req, res) => {
   if (notifyPrefs) user.set('notifyPrefs', { ...user.toObject().notifyPrefs, ...notifyPrefs });
   await user.save();
   res.json({ user: user.toJSON() });
+}));
+
+/**
+ * App sounds (tap + opening). Turning them back on is instant. Turning them off: the admin just does it; a player
+ * sends a request and the admin approves or denies it (Home card); sounds stay on until then.
+ */
+meRouter.post('/sounds', ah(async (req, res) => {
+  const { off } = parse(z.object({ off: z.boolean() }), req.body);
+  const user = req.user!;
+  if (!off || isAdmin(user)) {
+    user.set({ soundsOff: off, soundsOffRequestedAt: null });
+    await user.save();
+    res.json({ user: user.toJSON(), pending: false });
+    return;
+  }
+  if (user.soundsOff) { res.json({ user: user.toJSON(), pending: false }); return; }
+  const already = Boolean(user.soundsOffRequestedAt);
+  user.set('soundsOffRequestedAt', new Date());
+  await user.save();
+  if (!already) {
+    const admins = await User.find({ teamId: user.teamId, email: config.adminEmail }).select('_id').lean();
+    void notifyPeople(admins.map((a) => String(a._id)), {
+      title: 'Sound off request', body: `${user.ign.replace(/^RARE\s*[|丨]\s*/i, "")} wants to turn off the app sounds. Approve or deny on Home.`,
+      url: '/', tag: `sound-req-${user._id}`, kind: 'sound-request', button: 'Review request',
+    });
+  }
+  await touchTeam(user.teamId);
+  res.json({ user: user.toJSON(), pending: true });
 }));
 
 /** Change my own login email and/or password. Admin only: players' passwords are reset by the admin on the Team page. */
