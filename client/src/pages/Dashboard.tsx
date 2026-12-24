@@ -23,6 +23,7 @@ import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
 import { DayAvailabilityCard, useAnsweredToday, useAvailGuard } from '@/components/DayAvailability';
 import { GreetingBar, MatchRail, NextDrop, TeamReadiness } from '@/components/lobby';
 import { CrestBanner } from '@/components/CrestBanner';
+import { SoundRequestsCard } from '@/components/SoundRequests';
 import { ChallengeHomeCard } from '@/components/Challenges';
 import { BotDraftsCard } from '@/components/BotDraftsCard';
 
@@ -86,6 +87,7 @@ function CaptainDashboard() {
       } />
       <div className="space-y-7">
         <BotDraftsCard />
+        <SoundRequestsCard />
         {requests.length > 0 && (
           <Link to="/team" className="group flex items-center justify-between gap-3 rounded-2xl bg-ember-500/10 p-3.5 text-sm ring-1 ring-ember-400/30 hover:bg-ember-500/15">
             <span className="flex items-center gap-2 text-ember-100">

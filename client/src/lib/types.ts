@@ -33,6 +33,10 @@ export interface User {
   notifyPrefs: { push: boolean; telegram: boolean; whatsapp: boolean; chat?: boolean; availability?: boolean };
   /** App accent colour saved on the account ('' = default). */
   accent?: string;
+  /** App sounds off (players need the admin's approval). */
+  soundsOff?: boolean;
+  /** A pending request to turn sounds off. */
+  soundsOffRequestedAt?: string | null;
 }
 
 export interface Member {

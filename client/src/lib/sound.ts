@@ -6,7 +6,8 @@
  * the browser allows it (an installed app the player uses often), and otherwise on their first tap in the first few
  * seconds (e.g. tapping the intro), instead of that tap's own sound.
  *
- * Settings → Sounds turns both off (saved on this device).
+ * Sounds on / off lives on the account (players need the admin's approval to turn them off); the app keeps a
+ * local copy (setSoundsLocal) so the very first sound after opening already follows it.
  */
 const KEY = 'squadsync-sound';
 const TAP_URL = '/sounds/tap.mp3';
@@ -25,9 +26,11 @@ let openPendingAt = 0;
 export function soundsOn() {
   try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
 }
-export function setSoundsOn(on: boolean) {
+/** Mirror the account's setting on this device (called whenever the session loads or changes). */
+export function setSoundsLocal(on: boolean) {
+  const was = soundsOn();
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ }
-  if (on) void playTap(true);
+  if (on && !was) void playTap(true);
 }
 
 function audio() {

@@ -10,7 +10,7 @@ const PULSE_LIVE_MS = 60_000;
 /** Team data that follows teammates' changes. */
 const LIVE_KEYS = new Set([
   'matches', 'match', 'calendar', 'teamstats', 'mystats', 'checkin', 'report', 'screenshot', 'scrims', 'session', 'logs',
-  'notifications', 'chat', 'chat-unread', 'invites', 'invite', 'challenges', 'inbox', 'badges', 'join-requests', 'dayavail',
+  'notifications', 'chat', 'chat-unread', 'invites', 'invite', 'challenges', 'inbox', 'badges', 'join-requests', 'dayavail', 'sound-requests',
 ]);
 
 /**

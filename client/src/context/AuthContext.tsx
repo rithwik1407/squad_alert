@@ -1,3 +1,4 @@
+import { setSoundsLocal } from '@/lib/sound';
 import { ACCENTS, getAccent, setAccent, type AccentId } from '@/lib/accent';
 import { createContext, useCallback, useContext, useEffect, type ReactNode } from 'react';
 import { syncPush } from '@/lib/push';
@@ -54,6 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (accent && ACCENTS.some((a) => a.id === accent) && accent !== getAccent()) setAccent(accent as AccentId);
   }, [accent]);
+
+  // App sounds follow the account (a player's "off" needs the admin's approval first).
+  const soundsOff = q.data?.user.soundsOff;
+  useEffect(() => { if (q.data) setSoundsLocal(!soundsOff); }, [soundsOff, q.data]);
 
   // Remember this player's photo on the phone: the opening RARE intro shows it faintly behind the logo.
   const avatar = q.data?.user.avatar;
