@@ -1,6 +1,6 @@
 /* SquadSync service worker: web push (FCM data messages) + light offline shell. */
-const CACHE = 'squadsync-v7';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/rare-icon-192.png', '/icons/badge-96.png'];
+const CACHE = 'squadsync-v8';
+const SHELL = ['/', '/manifest.webmanifest', '/icons/rare-icon-192.png', '/icons/badge-96.png', '/sounds/tap.mp3', '/sounds/open.mp3'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
@@ -22,7 +22,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(req).catch(() => caches.match('/')));
     return;
   }
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/maps/')) {
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/maps/') || url.pathname.startsWith('/sounds/')) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         const copy = res.clone();

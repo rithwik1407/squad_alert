@@ -1,3 +1,4 @@
+import { setSoundsOn, soundsOn } from '@/lib/sound';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AccentPicker } from '@/components/AccentPicker';
 import { useNavigate } from 'react-router-dom';
@@ -52,6 +53,7 @@ export default function Settings() {
   if (!user) return null;
 
   const prefs = user.notifyPrefs;
+  const [sound, setSound] = useState(soundsOn);
   const setPref = async (k: keyof typeof prefs, v: boolean) => {
     try { await api.updateMe({ notifyPrefs: { [k]: v } }); await refresh(); } catch (e) { toast.error(e); }
   };
@@ -184,6 +186,17 @@ export default function Settings() {
               <p className="text-sm text-zinc-400">A notification when a teammate sets their daily scrim availability, with their note. Not shown while SquadSync is open on screen.</p>
             </div>
             <Toggle label="Availability notifications" on={prefs.availability !== false} onChange={(v) => setPref('availability', v)} />
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ember-500/15 text-ember-300"><Volume2 className="h-5 w-5" aria-hidden /></span>
+            <div className="flex-1">
+              <h2 className="text-xl font-bold text-white">Sounds</h2>
+              <p className="text-sm text-zinc-400">The RARE sound when you tap an option and when the app opens. Saved on this phone or laptop.</p>
+            </div>
+            <Toggle label="Sounds" on={sound} onChange={(v) => { setSound(v); setSoundsOn(v); }} />
           </div>
         </Card>
 
