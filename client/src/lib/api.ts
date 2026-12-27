@@ -93,7 +93,7 @@ export const api = {
   checkin: () => request<{ matches: CheckinMatch[] }>('GET', '/matches/checkin'),
   dayAvailability: (date?: string) => request<DayBoard>('GET', `/availability${date ? `?date=${date}` : ''}`),
   setDayAvailability: (date: string, choice: DayChoice, time?: { from?: string; to?: string }) => request<{ date: string; choice: DayChoice; note: string; from: string; to: string }>('PUT', '/availability', { date, choice, ...time }),
-  clearDayAvailability: (date: string) => request<{ ok: true }>('DELETE', `/availability?date=${date}`),
+  resetDayAvailability: (userId: string, date: string) => request<{ ok: true }>('DELETE', `/availability/${userId}?date=${date}`),
   setAvailability: (id: string, status: Availability, note = '') => request('PUT', `/matches/${id}/availability`, { status, note }),
   joining: (id: string) => request('POST', `/matches/${id}/joining`),
   /** slotShared: how many other matches from the same bulk add took the new slot. */

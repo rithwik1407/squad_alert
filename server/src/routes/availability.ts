@@ -1,11 +1,12 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { ah, parse } from '../middleware/handlers.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { DAY_CHOICES, DayAvailability, isAdmin, timeRange, User } from '../models/index.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { todayIST } from '../lib/schedule.js';
 import { notifyAvailability } from '../lib/availabilityNotify.js';
+import { notifyPeople } from '../lib/notifyPeople.js';
 
 /**
  * Daily scrim availability: every player says, for each day, whether they can play full scrims, only EG
@@ -69,33 +70,40 @@ const putSchema = z.object({
   to: hhmm.optional(),
 });
 
+/**
+ * A player answers once per day: the first answer (choice + optional time window) is final and the team is told
+ * once. Changing it needs the admin to reset that day's answer (DELETE /:userId below), then the player answers again.
+ */
 availabilityRouter.put('/', ah(async (req, res) => {
   const teamId = teamIdOf(req);
   const body = parse(putSchema, req.body);
   if (!allowedDays().includes(body.date)) throw badRequest('You can set availability for today and the next 6 days');
-  const before = await DayAvailability.findOne({ teamId, date: body.date, userId: req.user!._id }).lean();
-  const doc = await DayAvailability.findOneAndUpdate(
-    { teamId, date: body.date, userId: req.user!._id },
-    {
-      $set: {
-        choice: body.choice,
-        ...(body.note !== undefined ? { note: body.note } : {}),
-        // "Not available" has no time window.
-        ...(body.choice === 'off' ? { from: '', to: '' } : { ...(body.from !== undefined ? { from: body.from } : {}), ...(body.to !== undefined ? { to: body.to } : {}) }),
-      },
-    },
-    { upsert: true, new: true },
-  ).lean();
-  // Tell the team (once, after the player settles), only when something actually changed.
-  if (!before || before.choice !== doc.choice || (before.note ?? '') !== (doc.note ?? '') || (before.from ?? '') !== (doc.from ?? '') || (before.to ?? '') !== (doc.to ?? '')) {
-    notifyAvailability(String(teamId), String(req.user!._id), req.user!.ign, doc.date, doc.choice, timeRange(doc.from, doc.to) || (doc.note ?? ''));
+  const locked = () => conflict('You already sent your availability for this day. Ask the admin if it needs changing.');
+  if (await DayAvailability.exists({ teamId, date: body.date, userId: req.user!._id })) throw locked();
+  let doc;
+  try {
+    doc = (await DayAvailability.create({
+      teamId, date: body.date, userId: req.user!._id, choice: body.choice, note: body.note ?? '',
+      // "Not available" has no time window.
+      from: body.choice === 'off' ? '' : body.from ?? '', to: body.choice === 'off' ? '' : body.to ?? '',
+    })).toObject();
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) throw locked(); // two taps at once: the first one wins
+    throw e;
   }
+  notifyAvailability(String(teamId), String(req.user!._id), req.user!.ign, doc.date, doc.choice, timeRange(doc.from, doc.to) || (doc.note ?? ''));
   res.json({ date: doc.date, choice: doc.choice, note: doc.note, from: doc.from ?? '', to: doc.to ?? '' });
 }));
 
-availabilityRouter.delete('/', ah(async (req, res) => {
+/** Admin: clear a player's answer for a day so they can answer again (they're told). */
+availabilityRouter.delete('/:userId', requireAdmin, ah(async (req, res) => {
   const teamId = teamIdOf(req);
   const date = parse(dateSchema, req.query.date);
-  await DayAvailability.deleteOne({ teamId, date, userId: req.user!._id });
+  const r = await DayAvailability.deleteOne({ teamId, date, userId: req.params.userId });
+  if (!r.deletedCount) throw notFound('No answer to reset');
+  void notifyPeople([req.params.userId], {
+    title: 'Availability reset', body: 'The admin reset your scrim availability. Open SquadSync and answer again.',
+    url: '/', tag: `avail-reset-${date}`, kind: 'availability', button: 'Answer now',
+  });
   res.json({ ok: true });
 }));
