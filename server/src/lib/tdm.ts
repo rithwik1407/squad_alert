@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { AppFlag, isAdmin, Team, TdmDay, TdmFine, TdmPayment, User } from '../models/index.js';
+import { AppFlag, isAdmin, Team, TdmDay, TdmFine, TdmPayment, TdmPlayer, User } from '../models/index.js';
 import { HttpError } from './errors.js';
 import { extractJson, readImage, type VisionTask } from './scorecard.js';
 import { todayIST } from './schedule.js';
@@ -26,12 +26,14 @@ export interface FineToMake { date: string; streak: number; amount: number }
  * A day with a proof resets the run; a day without one adds to it. Days that already have a fine keep it.
  * Also returns the run of missed days just before `until`.
  */
-export function finesToMake(opts: { from: string; until: string; done: Set<string>; existing: Set<string>; base: number }) {
+export function finesToMake(opts: { from: string; until: string; done: Set<string>; existing: Set<string>; base: number; paused?: (d: string) => boolean }) {
   const make: FineToMake[] = [];
   let streak = 0;
   if (!opts.from) return { make, streak };
   for (let d = opts.from; d < opts.until; d = addDays(d, 1)) {
     if (opts.done.has(d)) { streak = 0; continue; }
+    // A paused day is neither played nor missed: the run just carries on afterwards.
+    if (opts.paused?.(d)) continue;
     streak += 1;
     if (!opts.existing.has(d)) make.push({ date: d, streak, amount: fineAmount(opts.base, streak) });
   }
@@ -153,15 +155,31 @@ function firstDay(deal: TeamTdm, u: Who) {
   return deal.startDate && joined > deal.startDate ? joined : deal.startDate;
 }
 
+export interface PlayerControl { pausedFrom: string; pauses: { from: string; to: string }[]; countFrom: string }
+
+/** True when day d falls in a pause (a finished one, or the current one). */
+export function pausedOn(c: PlayerControl | null | undefined, d: string): boolean {
+  if (!c) return false;
+  if (c.pausedFrom && d >= c.pausedFrom) return true;
+  return c.pauses.some((p) => d >= p.from && d < p.to);
+}
+
+export async function playerControl(teamId: Types.ObjectId | string, userId: Types.ObjectId | string): Promise<PlayerControl | null> {
+  const c = await TdmPlayer.findOne({ teamId, userId }).lean();
+  return c ? { pausedFrom: c.pausedFrom ?? '', pauses: (c.pauses ?? []).map((p) => ({ from: p.from ?? '', to: p.to ?? '' })), countFrom: c.countFrom ?? '' } : null;
+}
+
 /** Make the fines for every missed day up to yesterday. Safe to call often (unique index, nothing twice). */
 export async function syncFines(teamId: Types.ObjectId | string, u: Who, deal: TeamTdm, today = todayIST()) {
   if (!deal.on || !deal.startDate || !finesApply(deal, u)) return { streak: 0 };
-  const from = firstDay(deal, u);
+  const ctl = await playerControl(teamId, u._id);
+  const first = firstDay(deal, u);
+  const from = ctl?.countFrom && ctl.countFrom > first ? ctl.countFrom : first;
   const [done, fines] = await Promise.all([
     TdmDay.find({ teamId, userId: u._id, date: { $gte: from, $lt: today }, done: true }).distinct('date'),
     TdmFine.find({ teamId, userId: u._id, date: { $gte: from, $lt: today } }).distinct('date'),
   ]);
-  const { make, streak } = finesToMake({ from, until: today, done: new Set(done as string[]), existing: new Set(fines as string[]), base: deal.base });
+  const { make, streak } = finesToMake({ from, until: today, done: new Set(done as string[]), existing: new Set(fines as string[]), base: deal.base, paused: (d) => pausedOn(ctl, d) });
   if (make.length) {
     await TdmFine.insertMany(make.map((f) => ({ teamId, userId: u._id, ...f })), { ordered: false }).catch((e) => {
       if ((e as { code?: number }).code !== 11000 && !/E11000/.test(String(e))) throw e;
@@ -178,7 +196,10 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
     on: deal.on && Boolean(deal.startDate) && deal.startDate <= today, startDate: deal.startDate, today, minMatches: deal.minMatches,
     receiver: receiver ? { userId: String(receiver._id), ign: receiver.ign, avatar: receiver.avatar ?? '', upi: deal.upi } : { userId: '', ign: 'Receiver', avatar: '', upi: deal.upi },
   };
-  if (!base.on || !playsDeal(u)) return { ...base, plays: false, paysFines: false, day: null, streak: 0, todayFine: 0, owed: [], owedTotal: 0, pending: null, lastRejected: false, blocked: false };
+  const off = { ...base, plays: false, paused: false, paysFines: false, day: null, streak: 0, todayFine: 0, owed: [], owedTotal: 0, pending: null, lastRejected: false, blocked: false };
+  if (!base.on || !playsDeal(u)) return off;
+  // Paused by the admin: no questions, no fines, no lock.
+  if (pausedOn(await playerControl(teamId, u._id), today)) return { ...off, paused: true };
   const { streak } = await syncFines(teamId, u, deal, today);
   const [day, fines, pending, last] = await Promise.all([
     TdmDay.findOne({ teamId, userId: u._id, date: today }).select('matches done').lean(),
@@ -189,7 +210,7 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
   const owed = fines.map((f) => ({ date: f.date, streak: f.streak, amount: f.amount }));
   const paysFines = finesApply(deal, u);
   return {
-    ...base, plays: true, paysFines,
+    ...base, plays: true, paused: false, paysFines,
     day: { matches: day?.matches ?? 0, done: Boolean(day?.done) },
     streak,
     /** What skipping today would cost. */
@@ -225,7 +246,9 @@ export async function runTdmReminders(now = new Date()) {
     if (!taken?.upsertedCount) continue;
     const deal = await teamDeal(t._id);
     if (!deal.startDate || deal.startDate > today) continue;
-    const players = (await User.find({ teamId: t._id, status: { $ne: 'pending' } }).select('ign email status createdAt').lean()).filter(playsDeal);
+    const paused = new Set((await TdmPlayer.find({ teamId: t._id, pausedFrom: { $nin: ['', null] } }).distinct('userId')).map(String));
+    const players = (await User.find({ teamId: t._id, status: { $ne: 'pending' } }).select('ign email status createdAt').lean())
+      .filter((p) => playsDeal(p) && !paused.has(String(p._id)));
     if (slot === 'pay') {
       for (const p of players) {
         if (!finesApply(deal, p)) continue;

@@ -25,7 +25,7 @@ const tdmDaySchema = new Schema(
 tdmDaySchema.index({ teamId: 1, date: 1, userId: 1 }, { unique: true });
 export const TdmDay = model('TdmDay', tdmDaySchema);
 
-export const FINE_STATUS = ['owed', 'pending', 'paid'] as const;
+export const FINE_STATUS = ['owed', 'pending', 'paid', 'waived'] as const;
 export type FineStatus = (typeof FINE_STATUS)[number];
 
 /** A missed day. `streak` is how many days in a row were missed up to and including this one. */
@@ -63,6 +63,27 @@ const tdmPaymentSchema = new Schema(
 );
 tdmPaymentSchema.index({ teamId: 1, status: 1, createdAt: -1 });
 export const TdmPayment = model('TdmPayment', tdmPaymentSchema);
+
+/**
+ * The admin's per-player controls. While paused the player isn't asked, fined or locked, and paused days count
+ * neither as played nor missed (the run of missed days carries on after resuming). A reset waives what's owed
+ * and starts the count again from that day.
+ */
+const tdmPlayerSchema = new Schema(
+  {
+    teamId: { type: Schema.Types.ObjectId, ref: 'Team', required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    /** Day the current pause began ('' = not paused). */
+    pausedFrom: { type: String, default: '' },
+    /** Finished pauses: [from, to) day ranges. */
+    pauses: { type: [{ from: String, to: String, _id: false }], default: [] },
+    /** After a reset, only days from here count. */
+    countFrom: { type: String, default: '' },
+  },
+  { timestamps: true },
+);
+tdmPlayerSchema.index({ teamId: 1, userId: 1 }, { unique: true });
+export const TdmPlayer = model('TdmPlayer', tdmPlayerSchema);
 
 export type TdmDayAttrs = InferSchemaType<typeof tdmDaySchema>;
 export type TdmFineAttrs = InferSchemaType<typeof tdmFineSchema>;
