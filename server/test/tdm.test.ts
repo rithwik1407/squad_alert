@@ -29,8 +29,15 @@ describe('TDM fines', () => {
   });
 });
 
+describe('admin amount for a player', () => {
+  it('starts at the amount set and doubles the same way', () => {
+    const r = finesToMake({ from: '2026-12-27', until: '2026-12-30', done: new Set(), existing: new Set(), base: 50 });
+    expect(r.make.map((f) => f.amount)).toEqual([50, 100, 200]);
+  });
+});
+
 describe('pausing a player', () => {
-  const ctl = { pausedFrom: '', pauses: [{ from: '2026-12-26', to: '2026-12-28' }], countFrom: '' };
+  const ctl = { pausedFrom: '', pauses: [{ from: '2026-12-26', to: '2026-12-28' }], countFrom: '', base: 0 };
 
   it('knows which days were paused', () => {
     expect(['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28'].map((d) => pausedOn(ctl, d))).toEqual([false, true, true, false]);

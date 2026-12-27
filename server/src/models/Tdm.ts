@@ -79,6 +79,8 @@ const tdmPlayerSchema = new Schema(
     pauses: { type: [{ from: String, to: String, _id: false }], default: [] },
     /** After a reset, only days from here count. */
     countFrom: { type: String, default: '' },
+    /** The admin's own amount for this player (0 = the team's first fine). It doubles the same way. */
+    base: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

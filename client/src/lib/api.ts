@@ -1,4 +1,4 @@
-import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User, DayBoard, DayChoice, TdmBoard, TdmPaymentItem, TdmProofResult, TdmSettings, TdmStatus } from './types';
+import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User, DayBoard, DayChoice, TdmBoard, TdmHistory, TdmPaymentItem, TdmProofResult, TdmSettings, TdmStatus } from './types';
 
 /** Empty in production: Vercel rewrites /api/* to the Render backend so the auth cookie stays first-party. */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -148,6 +148,8 @@ export const api = {
   tdmSettings: () => request<TdmSettings>('GET', '/tdm/settings'),
   tdmPause: (userId: string, paused: boolean) => request<{ ok: true; paused: boolean }>('POST', `/tdm/players/${userId}/pause`, { paused }),
   tdmReset: (userId: string) => request<{ ok: true; waived: number }>('POST', `/tdm/players/${userId}/reset`),
+  tdmAmount: (userId: string, amount: number | null) => request<{ ok: true }>('POST', `/tdm/players/${userId}/amount`, { amount }),
+  tdmHistory: (userId?: string) => request<TdmHistory>('GET', `/tdm/history${userId ? `?userId=${userId}` : ''}`),
   saveTdmSettings: (b: Omit<TdmSettings, 'players'>) => request<{ ok: true }>('PUT', '/tdm/settings', b),
   soundRequests: () => request<{ requests: { userId: string; ign: string; avatar: string; requestedAt: string }[] }>('GET', '/team/sound-requests'),
   answerSoundRequest: (userId: string, approve: boolean) => request<{ ok: true; soundsOff: boolean }>('POST', `/team/sound-requests/${userId}`, { approve }),

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertTriangle, Check, CheckCircle2, Clock, Copy, Crosshair, ImagePlus, IndianRupee, Loader2, Lock, Pause, Play, RotateCcw, Swords, X,
+  AlertTriangle, Check, CheckCircle2, Clock, Copy, Crosshair, ImagePlus, IndianRupee, History, Loader2, Lock, Pause, Play, RotateCcw, Swords, X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/time';
@@ -55,7 +55,7 @@ export function useTdmMe() {
 
 function useRefreshTdm() {
   const qc = useQueryClient();
-  return () => Promise.all(['tdm-me', 'tdm-board', 'tdm-payments'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  return () => Promise.all(['tdm-me', 'tdm-board', 'tdm-payments', 'tdm-history'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
 
 /* ------------------------------------------------------------------ screenshot upload */
@@ -463,7 +463,20 @@ function TdmPlayersList({ players, base }: { players: TdmPlayerState[]; base: nu
   const toast = useToast();
   const dialog = useDialog();
   const [busy, setBusy] = useState<string | null>(null);
-  const after = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['tdm-settings'] })]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [amount, setAmount] = useState('');
+  const [history, setHistory] = useState<TdmPlayerState | null>(null);
+  const after = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['tdm-settings'] }), qc.invalidateQueries({ queryKey: ['tdm-history'] })]);
+
+  async function saveAmount(p: TdmPlayerState, value: number | null) {
+    setBusy(p.userId);
+    try {
+      await api.tdmAmount(p.userId, value);
+      toast.success(value ? `${short(p.ign)}: ₹${value} from today, then ₹${value * 2}, ₹${value * 4}…` : `${short(p.ign)} back to the team amount (₹${base})`);
+      setEditing(null);
+      await after();
+    } catch (e) { toast.error(e); } finally { setBusy(null); }
+  }
 
   async function pause(p: TdmPlayerState) {
     const next = !p.paused;
@@ -502,6 +515,7 @@ function TdmPlayersList({ players, base }: { players: TdmPlayerState[]; base: nu
                   {p.paying && <span className="text-sky-300"> · payment to check</span>}
                   {!p.paused && p.owed > 0 && p.streak > 1 && <span> · missed {p.streak} days in a row</span>}
                 </p>
+                {!p.receiver && <p className="text-[11px] text-zinc-500">Fine ₹{p.base || base}{p.base ? ' (set by you)' : ''}, doubling for days in a row</p>}
               </div>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -514,11 +528,133 @@ function TdmPlayersList({ players, base }: { players: TdmPlayerState[]; base: nu
                 className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-40">
                 <RotateCcw className="h-4 w-4" aria-hidden />Reset fine
               </button>
+              <button type="button" disabled={busy === p.userId || p.receiver} onClick={() => { setEditing(editing === p.userId ? null : p.userId); setAmount(String(p.base || base)); }}
+                aria-expanded={editing === p.userId}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-40">
+                <IndianRupee className="h-4 w-4" aria-hidden />Set amount
+              </button>
+              <button type="button" onClick={() => setHistory(p)}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5">
+                <History className="h-4 w-4" aria-hidden />History
+              </button>
             </div>
+            {editing === p.userId && (
+              <div className="mt-2 rounded-lg border border-ember-400/30 bg-ember-500/[0.06] p-2.5">
+                <label className="block text-xs text-zinc-300">
+                  Amount for {short(p.ign)} from today
+                  <div className="mt-1 flex gap-2">
+                    <span className="relative flex-1">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400">₹</span>
+                      <input type="number" inputMode="numeric" min={1} max={100000} className="input h-11 w-full !pl-7" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                    </span>
+                    <Button className="h-11 px-4" disabled={busy === p.userId || !(Number(amount) >= 1)} onClick={() => void saveAmount(p, Math.round(Number(amount)))}>Save</Button>
+                  </div>
+                </label>
+                <p className="mt-1.5 text-[11px] text-zinc-400">
+                  {Number(amount) >= 1 ? `Missing today costs ₹${Math.round(Number(amount))}, then ₹${Math.round(Number(amount)) * 2}, ₹${Math.round(Number(amount)) * 4}… What they already owe stays.` : 'Enter an amount.'}
+                </p>
+                {p.base > 0 && <button type="button" onClick={() => void saveAmount(p, null)} className="mt-1 text-xs font-semibold text-ember-300">Use the team amount (₹{base}) instead</button>}
+              </div>
+            )}
           </li>
         ))}
       </ul>
+      <Modal open={Boolean(history)} onClose={() => setHistory(null)} labelledBy="tdm-hist-h">
+        <div className="p-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 id="tdm-hist-h" className="font-display text-xl font-bold uppercase text-white">{history ? short(history.ign) : ''} · payments</h2>
+            <button type="button" onClick={() => setHistory(null)} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-lg text-zinc-400 hover:bg-white/5"><X className="h-5 w-5" aria-hidden /></button>
+          </div>
+          {history && <TdmHistoryView userId={history.userId} />}
+        </div>
+      </Modal>
     </div>
+  );
+}
+
+const FINE_LABEL = {
+  owed: ['Not paid', 'bg-red-500/15 text-red-300'],
+  pending: ['Checking', 'bg-sky-500/15 text-sky-300'],
+  paid: ['Paid', 'bg-emerald-500/15 text-emerald-300'],
+  waived: ['Cleared', 'bg-white/10 text-zinc-300'],
+} as const;
+const PAY_LABEL = {
+  pending: ['Waiting for check', 'bg-sky-500/15 text-sky-300'],
+  ok: ['Received', 'bg-emerald-500/15 text-emerald-300'],
+  rejected: ['Not received', 'bg-red-500/15 text-red-300'],
+} as const;
+
+/** Every fine and payment of one player (their own, or anyone's for the admin). */
+export function TdmHistoryView({ userId }: { userId?: string }) {
+  const q = useQuery({ queryKey: ['tdm-history', userId ?? 'me'], queryFn: () => api.tdmHistory(userId) });
+  const h = q.data;
+  if (q.isLoading) return <p className="py-6 text-center text-sm text-zinc-400"><Loader2 className="mr-1.5 inline h-4 w-4 animate-spin" aria-hidden />Loading…</p>;
+  if (!h) return <p className="text-sm text-zinc-400">Couldn't load the history.</p>;
+  const tiles = [
+    ['Paid', h.totals.paid, 'text-emerald-300'], ['To pay', h.totals.owed, 'text-red-300'],
+    ['Checking', h.totals.checking, 'text-sky-300'], ['Cleared', h.totals.waived, 'text-zinc-300'],
+  ] as const;
+  return (
+    <div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {tiles.map(([label, v, tone]) => (
+          <div key={label} className="rounded-lg border border-white/[0.07] bg-black/30 px-2 py-2 text-center">
+            <p className={cn('font-display text-lg font-bold leading-none', tone)}>₹{v}</p>
+            <p className="mt-1 text-[10px] uppercase tracking-wider text-zinc-500">{label}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-zinc-400">Fine: ₹{h.amount}{h.customAmount ? ' (set by the admin)' : ''} for a missed day, doubling for days in a row.</p>
+
+      <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-zinc-500">Missed days</p>
+      {h.fines.length ? (
+        <ul className="mt-1.5 divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-black/20">
+          {h.fines.map((f) => {
+            const [label, tone] = FINE_LABEL[f.status];
+            return (
+              <li key={f.date} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 text-zinc-200">{niceDay(f.date)}{f.streak > 1 && <span className="text-xs text-zinc-500"> · {f.streak} in a row</span>}</span>
+                <span className="font-mono text-white">₹{f.amount}</span>
+                <span className={cn('w-[4.75rem] rounded px-1.5 py-0.5 text-center text-[11px] font-semibold', tone)}>{label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="mt-1.5 text-sm text-zinc-400">No missed days. 💪</p>}
+
+      <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-zinc-500">Payments sent</p>
+      {h.payments.length ? (
+        <ul className="mt-1.5 divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-black/20">
+          {h.payments.map((p) => {
+            const [label, tone] = PAY_LABEL[p.status];
+            return (
+              <li key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-zinc-200">{new Date(p.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                  <span className="block truncate text-[11px] text-zinc-500">For {p.dates.map((d) => niceDay(d)).join(', ')}</span>
+                </span>
+                <span className="font-mono text-white">₹{p.amount}</span>
+                <span className={cn('w-[6.5rem] rounded px-1.5 py-0.5 text-center text-[11px] font-semibold', tone)}>{label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="mt-1.5 text-sm text-zinc-400">No payments yet.</p>}
+    </div>
+  );
+}
+
+/** Settings for a player: their own TDM payment history. */
+export function TdmMyHistoryCard() {
+  const { user } = useAuth();
+  const me = useTdmMe();
+  if (!user || user.isAdmin || !me.data?.on) return null;
+  return (
+    <section aria-labelledby="tdm-myhist-h" className="glass gborder p-4 sm:p-5">
+      <h2 id="tdm-myhist-h" className="mb-3 flex items-center gap-2 text-xl font-bold uppercase text-white"><History className="h-5 w-5 text-ember-400" aria-hidden />TDM payment history</h2>
+      {me.data.paused && <p className="mb-3 rounded-lg bg-white/[0.06] px-3 py-2 text-sm text-zinc-300">The admin has paused the TDM deal for you.</p>}
+      <TdmHistoryView />
+    </section>
   );
 }
 
