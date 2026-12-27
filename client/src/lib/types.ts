@@ -466,14 +466,14 @@ export interface TdmReceiver { userId: string; ign: string; avatar: string; upi:
 export interface TdmFineDay { date: string; streak: number; amount: number }
 export interface TdmStatus {
   on: boolean; startDate: string; today: string; minMatches: number; receiver: TdmReceiver;
-  plays: boolean; paused: boolean; paysFines: boolean;
+  plays: boolean; paused: boolean; paysFines: boolean; selfPay: boolean;
   day: { matches: number; done: boolean } | null;
   streak: number; todayFine: number;
   owed: TdmFineDay[]; owedTotal: number;
   pending: { amount: number; dates: string[]; at: string } | null;
   lastRejected: boolean; blocked: boolean;
 }
-export interface TdmProofResult { matches: number; added: number; done: boolean; needed: number; otherDays: string[]; message: string }
+export interface TdmProofResult { matches: number; added: number; done: boolean; needed: number; otherDays: string[]; pastDone: string[]; message: string }
 export interface TdmBoardPlayer { userId: string; ign: string; avatar: string; matches: number; done: boolean; hasImage: boolean; owed: number; paying: boolean; receiver: boolean; paused: boolean }
 export interface TdmBoard { on: boolean; startDate: string; today: string; minMatches: number; receiverId: string; players: TdmBoardPlayer[] }
 export interface TdmPaymentItem { id: string; userId: string; ign: string; avatar: string; amount: number; dates: string[]; status: 'pending' | 'ok' | 'rejected'; at: string; reviewedAt: string | null; image?: string }

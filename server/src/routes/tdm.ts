@@ -10,7 +10,7 @@ import { touchTeam } from '../lib/liveSync.js';
 import { scorecardReaderReady } from '../lib/scorecard.js';
 import { getScorecardJob, startScorecardJob } from '../lib/scorecardJobs.js';
 import {
-  DEFAULT_TDM_UPI, fineAmount, finesApply, myStatus, pausedOn, playerControl, playsDeal, readCareerResults, syncFines, tdmMatchesOn, teamDeal,
+  DEFAULT_TDM_UPI, fineAmount, finesApply, isReceiver, myStatus, pausedOn, playerControl, playsDeal, readCareerResults, syncFines, tdmMatchesByDay, teamDeal,
 } from '../lib/tdm.js';
 
 /** The daily TDM deal: proof screenshots, fines, UPI payments and the receiver's approvals. */
@@ -46,7 +46,23 @@ tdmRouter.post('/proof', ah(async (req, res) => {
   const jobId = startScorecardJob(`tdm:${user._id}`, async () => {
     const today = todayIST();
     const rows = await readCareerResults(img);
-    const { keys, otherDays } = tdmMatchesOn(rows, today);
+    const byDay = tdmMatchesByDay(rows, today);
+    const keys = byDay.get(today) ?? [];
+    // Earlier days of the deal count too: a screenshot showing 2+ TDM on a missed day clears that day's unpaid fine.
+    const pastDone: string[] = [];
+    for (const [d, k] of byDay) {
+      if (d === today || !deal.startDate || d < deal.startDate) continue;
+      const old = await TdmDay.findOne({ teamId, userId: user._id, date: d }).lean();
+      const merged = [...new Set([...(old?.matchKeys ?? []), ...k])];
+      const ok = merged.length >= deal.minMatches;
+      await TdmDay.updateOne({ teamId, userId: user._id, date: d }, { $set: { matchKeys: merged, matches: merged.length, done: ok } }, { upsert: true });
+      if (ok && !old?.done) {
+        const gone = await TdmFine.deleteOne({ teamId, userId: user._id, date: d, status: 'owed' });
+        pastDone.push(d);
+        console.log(`[tdm] ${shortIgn(user.ign)} proved ${d} late (${merged.length} matches${gone.deletedCount ? ', fine removed' : ''})`);
+      }
+    }
+    const otherDays = [...byDay.keys()].filter((d) => d !== today).sort().reverse();
     const prev = await TdmDay.findOne({ teamId, userId: user._id, date: today }).lean();
     const all = [...new Set([...(prev?.matchKeys ?? []), ...keys])];
     const done = all.length >= deal.minMatches;
@@ -63,10 +79,11 @@ tdmRouter.post('/proof', ah(async (req, res) => {
     let message: string;
     if (done) message = `${all.length} TDM matches today. You're done for today!`;
     else if (all.length > 0) message = `Only ${all.length} TDM match${all.length > 1 ? 'es' : ''} today. Play ${deal.minMatches - all.length} more and send a new screenshot.`;
+    else if (pastDone.length) message = `${pastDone.map(niceDay).join(', ')} counted ✓. Now play today's TDM and send today's screenshot.`;
     else if (otherDays.length) message = `No TDM from today in this screenshot (it shows ${otherDays.slice(0, 2).map(niceDay).join(', ')}). Play today and send a new one.`;
     else message = 'No TDM matches found in this screenshot. Play TDM and send the Career Results screen.';
     if (done && !prev?.done) console.log(`[tdm] ${shortIgn(user.ign)} done for ${today} (${all.length} matches)`);
-    return { matches: all.length, added: all.length - (prev?.matchKeys.length ?? 0), done, needed: deal.minMatches, otherDays, message };
+    return { matches: all.length, added: all.length - (prev?.matchKeys.length ?? 0), done, needed: deal.minMatches, otherDays, pastDone, message };
   });
   res.status(202).json({ jobId });
 }));
@@ -98,19 +115,24 @@ tdmRouter.post('/skip', ah(async (req, res) => {
 /** "I paid": the UPI screenshot for everything owed. The receiver (and the admin) are asked to confirm. */
 tdmRouter.post('/pay', ah(async (req, res) => {
   const teamId = teamIdOf(req);
-  const { image: img } = parse(z.object({ image }), req.body);
+  const { image: img } = parse(z.object({ image: image.optional() }), req.body);
   const deal = await teamDeal(teamId);
+  const self = isReceiver(deal, req.user!);
+  if (!img && !self) throw badRequest('Upload the payment screenshot');
   await syncFines(teamId, req.user!, deal);
   const fines = await TdmFine.find({ teamId, userId: req.user!._id, status: 'owed' }).sort({ date: 1 }).lean();
   if (!fines.length) throw badRequest('You have nothing to pay');
   const amount = fines.reduce((s, f) => s + f.amount, 0);
-  const pay = await TdmPayment.create({ teamId, userId: req.user!._id, fineIds: fines.map((f) => f._id), dates: fines.map((f) => f.date), amount, image: img });
+  const pay = await TdmPayment.create({ teamId, userId: req.user!._id, fineIds: fines.map((f) => f._id), dates: fines.map((f) => f.date), amount, image: img ?? '' });
   await TdmFine.updateMany({ _id: { $in: fines.map((f) => f._id) } }, { $set: { status: 'pending', paymentId: pay._id } });
   const admins = (await User.find({ teamId }).select('email').lean()).filter(isAdmin).map((u) => String(u._id));
-  const to = [...new Set([String(deal.receiverId ?? ''), ...admins].filter((id) => id && id !== String(req.user!._id)))];
+  // The receiver's own fine goes to the admin only.
+  const to = [...new Set([...(self ? [] : [String(deal.receiverId ?? '')]), ...admins].filter((id) => id && id !== String(req.user!._id)))];
   void notifyPeople(to, {
-    title: `${shortIgn(req.user!.ign)} paid ₹${amount}?`,
-    body: `TDM fine for ${fines.map((f) => niceDay(f.date)).join(', ')}. Check the payment came and confirm it in SquadSync.`,
+    title: self ? `${shortIgn(req.user!.ign)} added ₹${amount}?` : `${shortIgn(req.user!.ign)} paid ₹${amount}?`,
+    body: self
+      ? `His own TDM fine for ${fines.map((f) => niceDay(f.date)).join(', ')}, added to the fine money he collects. Confirm it in SquadSync.`
+      : `TDM fine for ${fines.map((f) => niceDay(f.date)).join(', ')}. Check the payment came and confirm it in SquadSync.`,
     url: '/', tag: `tdm-paid-${pay._id}`, kind: 'tdm', button: 'Check payment',
   });
   console.log(`[tdm] ${shortIgn(req.user!.ign)} sent a ₹${amount} payment to check`);
@@ -166,7 +188,7 @@ tdmRouter.get('/payments', ah(async (req, res) => {
   const teamId = teamIdOf(req);
   await canReview(req);
   const [pending, recent] = await Promise.all([
-    TdmPayment.find({ teamId, status: 'pending' }).sort({ createdAt: 1 }).populate('userId', 'ign avatar').lean(),
+    TdmPayment.find({ teamId, status: 'pending', ...(isAdmin(req.user!) ? {} : { userId: { $ne: req.user!._id } }) }).sort({ createdAt: 1 }).populate('userId', 'ign avatar').lean(),
     TdmPayment.find({ teamId, status: { $ne: 'pending' } }).sort({ reviewedAt: -1 }).limit(8).select('-image').populate('userId', 'ign avatar').lean(),
   ]);
   const shape = (p: (typeof pending)[number], withImage: boolean) => {
@@ -185,6 +207,7 @@ tdmRouter.post('/payments/:id', ah(async (req, res) => {
   const { ok } = parse(z.object({ ok: z.boolean() }), req.body);
   const pay = await TdmPayment.findOne({ _id: req.params.id, teamId, status: 'pending' });
   if (!pay) throw notFound('That payment was already checked');
+  if (String(pay.userId) === String(req.user!._id) && !isAdmin(req.user!)) throw forbidden('The admin confirms your own fine');
   pay.status = ok ? 'ok' : 'rejected';
   pay.reviewedBy = req.user!._id;
   pay.reviewedAt = new Date();

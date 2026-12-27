@@ -131,6 +131,19 @@ export function tdmMatchesOn(rows: CareerRow[], day: string) {
   return { keys: [...keys], otherDays: [...other].sort().reverse() };
 }
 
+/** Every TDM match in the rows, grouped by day: { '2026-12-26': ['2026-12-26 14:18', ...] }. */
+export function tdmMatchesByDay(rows: CareerRow[], today: string): Map<string, string[]> {
+  const byDay = new Map<string, Set<string>>();
+  rows.forEach((r, i) => {
+    if (!isTdm(r)) return;
+    const d = rowDate(r.date, today);
+    if (!d || d > today) return;
+    if (!byDay.has(d)) byDay.set(d, new Set());
+    byDay.get(d)!.add(`${d} ${r.time.replace(/\s+/g, '') || `#${i}`}`);
+  });
+  return new Map([...byDay].map(([d, k]) => [d, [...k]]));
+}
+
 /* ------------------------------------------------------------------ team state */
 
 type TeamTdm = { on: boolean; startDate: string; receiverId: Types.ObjectId | null; upi: string; base: number; minMatches: number };
@@ -145,8 +158,9 @@ export async function teamDeal(teamId: Types.ObjectId | string): Promise<TeamTdm
   };
 }
 
-/** The admin doesn't play the deal and the receiver doesn't pay himself. */
-export const finesApply = (deal: TeamTdm, u: Who) => !isAdmin(u) && String(u._id) !== String(deal.receiverId ?? '') && u.status !== 'pending';
+/** Everyone but the admin plays and pays, the receiver too (he adds his own fine to the money he collects). */
+export const finesApply = (_deal: TeamTdm, u: Who) => !isAdmin(u) && u.status !== 'pending';
+export const isReceiver = (deal: TeamTdm, u: Who) => String(u._id) === String(deal.receiverId ?? '');
 export const playsDeal = (u: Who) => !isAdmin(u) && u.status !== 'pending';
 
 /** First day that counts for this player: the deal's start, or the day they joined if later. */
@@ -197,7 +211,7 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
     on: deal.on && Boolean(deal.startDate) && deal.startDate <= today, startDate: deal.startDate, today, minMatches: deal.minMatches,
     receiver: receiver ? { userId: String(receiver._id), ign: receiver.ign, avatar: receiver.avatar ?? '', upi: deal.upi } : { userId: '', ign: 'Receiver', avatar: '', upi: deal.upi },
   };
-  const off = { ...base, plays: false, paused: false, paysFines: false, day: null, streak: 0, todayFine: 0, owed: [], owedTotal: 0, pending: null, lastRejected: false, blocked: false };
+  const off = { ...base, plays: false, paused: false, paysFines: false, selfPay: false, day: null, streak: 0, todayFine: 0, owed: [], owedTotal: 0, pending: null, lastRejected: false, blocked: false };
   if (!base.on || !playsDeal(u)) return off;
   // Paused by the admin: no questions, no fines, no lock.
   if (pausedOn(await playerControl(teamId, u._id), today)) return { ...off, paused: true };
@@ -212,6 +226,8 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
   const paysFines = finesApply(deal, u);
   return {
     ...base, plays: true, paused: false, paysFines,
+    /** The receiver doesn't pay by UPI: he adds his fine to the money he holds and the admin confirms. */
+    selfPay: isReceiver(deal, u),
     day: { matches: day?.matches ?? 0, done: Boolean(day?.done) },
     streak,
     /** What skipping today would cost. */
