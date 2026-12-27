@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, fineAmount, finesToMake, isTdm, pausedOn, rowDate, tdmMatchesOn, toCareerRows } from '../src/lib/tdm.js';
+import { addDays, fineAmount, finesToMake, isTdm, pausedOn, rowDate, tdmMatchesByDay, tdmMatchesOn, toCareerRows } from '../src/lib/tdm.js';
 
 describe('TDM fines', () => {
   it('doubles for each missed day in a row', () => {
@@ -75,6 +75,17 @@ describe('Career Results screenshot', () => {
     const r = tdmMatchesOn(rows, '2026-12-27');
     expect(r.keys).toEqual([]);
     expect(r.otherDays).toEqual(['2026-12-26']);
+  });
+
+  it('groups TDM matches by day so earlier missed days can be proved', () => {
+    const m = tdmMatchesByDay(rows, '2026-12-27');
+    expect([...m.keys()]).toEqual(['2026-12-26']);
+    expect(m.get('2026-12-26')).toHaveLength(3);
+  });
+
+  it('a paid run is not charged again: the next missed day just doubles (10, 20 paid → 40)', () => {
+    const r = finesToMake({ from: '2026-12-25', until: '2026-12-28', done: new Set(), existing: new Set(['2026-12-25', '2026-12-26']), base: 10 });
+    expect(r.make).toEqual([{ date: '2026-12-27', streak: 3, amount: 40 }]);
   });
 
   it('counts the same match once', () => {

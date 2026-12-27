@@ -103,7 +103,7 @@ function ProofUpload({ minMatches, onDone }: { minMatches: number; onDone?: (r: 
             className={cn('mt-3 flex items-start gap-2.5 rounded-xl border p-3 text-sm',
               result.done ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-100' : 'border-amber-400/40 bg-amber-500/10 text-amber-100')}>
             {result.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />}
-            <span><b className="font-display uppercase">{result.matches}/{result.needed} matches.</b> {result.message}</span>
+            <span><b className="font-display uppercase">{result.matches}/{result.needed} today.</b> {result.message}</span>
           </motion.div>
         )}
         {error && (
@@ -135,6 +135,33 @@ function PayPanel({ s, amount, days, onSent }: { s: TdmStatus; amount: number; d
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
     }
+  }
+
+  async function added() {
+    setBusy(true);
+    try { await api.tdmPay(); await refresh(); toast.success('Sent to the admin to confirm'); onSent?.(); }
+    catch (e) { toast.error(e); } finally { setBusy(false); }
+  }
+
+  if (s.selfPay) {
+    return (
+      <div>
+        <div className="rounded-xl border border-ember-400/30 bg-ember-500/10 p-3.5">
+          <p className="text-xs uppercase tracking-wider text-zinc-400">Your own fine</p>
+          <p className="font-display text-3xl font-bold leading-none text-white">₹{amount}</p>
+          {days.length > 0 && (
+            <ul className="mt-3 space-y-1 border-t border-white/10 pt-2.5 text-[13px] text-zinc-300">
+              {days.map((d) => <li key={d.date} className="flex justify-between"><span>Missed {niceDay(d.date)}</span><span className="font-mono text-white">₹{d.amount}</span></li>)}
+            </ul>
+          )}
+        </div>
+        <p className="mt-3 text-sm text-zinc-300">You collect the fines, so add ₹{amount} to the fine money yourself. The admin confirms it.</p>
+        <Button className="mt-3 h-12 w-full justify-center" disabled={busy} onClick={() => void added()}
+          icon={busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}>
+          {busy ? 'Sending…' : `I added ₹${amount}`}
+        </Button>
+      </div>
+    );
   }
 
   return (
@@ -202,7 +229,7 @@ export function TdmGate() {
     if (!s || !needsAsk) return;
     const key = `tdm-asked-${s.today}`;
     try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* private mode */ }
-    setStep(todayOwed.length ? 'pay' : 'ask');
+    setStep((cur) => cur ?? (todayOwed.length ? 'pay' : 'ask'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s?.today, needsAsk]);
 
@@ -224,14 +251,19 @@ export function TdmGate() {
           </div>
           <h2 id="tdm-lock-h" className="mt-4 text-center font-display text-3xl font-bold uppercase text-white">Pay to unlock</h2>
           <p className="mt-1.5 text-center text-sm text-zinc-300">
-            You missed the daily TDM ({s.minMatches} matches). SquadSync opens again once you pay {short(s.receiver.ign)} and send the screenshot.
+            You missed the daily TDM ({s.minMatches} matches). SquadSync opens again once you {s.selfPay ? 'add your fine to the fine money' : `pay ${short(s.receiver.ign)} and send the screenshot`}.
           </p>
           {s.lastRejected && (
             <p className="mt-3 flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-100">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{short(s.receiver.ign)} said your last payment didn't come. Pay again and send the new screenshot.
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{s.selfPay ? 'The admin' : short(s.receiver.ign)} said your last payment didn't come. Pay again{s.selfPay ? '' : ' and send the new screenshot'}.
             </p>
           )}
-          <div className="mt-5 glass gborder p-4"><PayPanel s={s} amount={s.owedTotal} days={past} /></div>
+          <div className="mt-5 glass gborder p-4"><PayPanel s={s} amount={s.owedTotal} days={past} onSent={() => { if (!s.day?.done && !s.owed.some((f) => f.date === s.today)) setStep('upload'); }} /></div>
+          <details className="mt-3 glass gborder p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-zinc-200">Played on those days? Send that day's screenshot</summary>
+            <p className="mt-2 text-xs text-zinc-400">If the Career Results screen shows {s.minMatches} TDM matches on a missed day, that day's fine is removed.</p>
+            <div className="mt-3"><ProofUpload minMatches={s.minMatches} /></div>
+          </details>
         </div>
       </div>
     );
@@ -277,7 +309,7 @@ export function TdmGate() {
             {s.paysFines && (
               <Option icon={<IndianRupee className="h-5 w-5 text-ember-300" aria-hidden />} busy={skipping}
                 title={`Not playing today · pay ₹${s.todayFine}`}
-                text={`Pay ${short(s.receiver.ign)} now. Miss tomorrow too and it's ₹${s.todayFine * 2}.`}
+                text={`${s.selfPay ? 'Add it to the fine money' : `Pay ${short(s.receiver.ign)}`} now. Miss tomorrow too and it's ₹${s.todayFine * 2}.`}
                 onClick={() => void skipToday()} />
             )}
             <p className="mt-1 text-center text-[11px] text-zinc-500">No proof by midnight = ₹{s.todayFine || 0} fine, and the app locks until it's paid.</p>
@@ -285,9 +317,9 @@ export function TdmGate() {
         )}
 
         {step === 'pay' && (todayOwed.length || s.owedTotal ? (
-          <PayPanel s={s} amount={s.owedTotal} days={s.owed} onSent={close} />
+          <PayPanel s={s} amount={s.owedTotal} days={s.owed} onSent={() => setStep(s.day?.done || todayOwed.length ? null : 'upload')} />
         ) : s.pending ? (
-          <p className="rounded-xl border border-sky-400/40 bg-sky-500/10 p-3 text-sm text-sky-100">₹{s.pending.amount} sent. Waiting for {short(s.receiver.ign)} to confirm.</p>
+          <p className="rounded-xl border border-sky-400/40 bg-sky-500/10 p-3 text-sm text-sky-100">₹{s.pending.amount} sent. Waiting for {s.selfPay ? 'the admin' : short(s.receiver.ign)} to confirm.</p>
         ) : <p className="text-sm text-zinc-400">Nothing to pay.</p>)}
       </div>
     </Modal>
@@ -368,7 +400,7 @@ export function TdmCard() {
                 {p.paused && <span className="rounded bg-white/10 px-1.5 text-[10px] font-semibold uppercase text-zinc-300">paused</span>}
                 {p.owed > 0 && !p.paying && !p.paused && <span className="rounded bg-red-500/15 px-1.5 font-mono text-[10px] text-red-300">₹{p.owed} due</span>}
                 {p.paying && <span className="rounded bg-sky-500/15 px-1.5 font-mono text-[10px] text-sky-300">paid · checking</span>}
-                {p.receiver && !p.owed && !p.paying && <span className="rounded bg-ember-500/15 px-1.5 text-[10px] font-semibold uppercase text-ember-300">gets fines</span>}
+                {p.receiver && !p.owed && !p.paying && !p.paused && <span className="rounded bg-ember-500/15 px-1.5 text-[10px] font-semibold uppercase text-ember-300">gets fines</span>}
               </button>
             </li>
           );
@@ -385,7 +417,7 @@ export function TdmCard() {
           )}
         </div>
       )}
-      {s?.pending && <p className="mt-3 text-center text-xs text-sky-300">Your ₹{s.pending.amount} payment is waiting for {short(s.receiver.ign)} to confirm.</p>}
+      {s?.pending && <p className="mt-3 text-center text-xs text-sky-300">Your ₹{s.pending.amount} payment is waiting for {s.selfPay ? 'the admin' : short(s.receiver.ign)} to confirm.</p>}
       <ImageModal src={view?.src ?? null} title={view?.title ?? ''} onClose={() => setView(null)} />
     </section>
   );
@@ -510,12 +542,13 @@ function TdmPlayersList({ players, base }: { players: TdmPlayerState[]; base: nu
               <div className="min-w-0 flex-1">
                 <p className="truncate font-display text-base font-bold uppercase text-white">{short(p.ign)}</p>
                 <p className="text-xs text-zinc-400">
-                  {p.paused ? <span className="font-semibold text-zinc-300">Paused</span> : p.receiver ? 'Gets the fines' : p.owed ? <span className="text-red-300">Owes ₹{p.owed}</span> : 'Nothing owed'}
+                  {p.receiver && <span className="text-ember-300">Gets the fines · </span>}
+                  {p.paused ? <span className="font-semibold text-zinc-300">Paused</span> : p.owed ? <span className="text-red-300">Owes ₹{p.owed}</span> : 'Nothing owed'}
                   {p.paused && p.owed > 0 && <span className="text-red-300"> · owes ₹{p.owed}</span>}
                   {p.paying && <span className="text-sky-300"> · payment to check</span>}
                   {!p.paused && p.owed > 0 && p.streak > 1 && <span> · missed {p.streak} days in a row</span>}
                 </p>
-                {!p.receiver && <p className="text-[11px] text-zinc-500">Fine ₹{p.base || base}{p.base ? ' (set by you)' : ''}, doubling for days in a row</p>}
+                {<p className="text-[11px] text-zinc-500">Fine ₹{p.base || base}{p.base ? ' (set by you)' : ''}, doubling for days in a row</p>}
               </div>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -524,11 +557,11 @@ function TdmPlayersList({ players, base }: { players: TdmPlayerState[]; base: nu
                   p.paused ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/15' : 'border-white/10 text-zinc-200 hover:bg-white/5')}>
                 {p.paused ? <><Play className="h-4 w-4" aria-hidden />Turn on</> : <><Pause className="h-4 w-4" aria-hidden />Pause</>}
               </button>
-              <button type="button" disabled={busy === p.userId || p.receiver} onClick={() => void reset(p)}
+              <button type="button" disabled={busy === p.userId} onClick={() => void reset(p)}
                 className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-40">
                 <RotateCcw className="h-4 w-4" aria-hidden />Reset fine
               </button>
-              <button type="button" disabled={busy === p.userId || p.receiver} onClick={() => { setEditing(editing === p.userId ? null : p.userId); setAmount(String(p.base || base)); }}
+              <button type="button" disabled={busy === p.userId} onClick={() => { setEditing(editing === p.userId ? null : p.userId); setAmount(String(p.base || base)); }}
                 aria-expanded={editing === p.userId}
                 className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-40">
                 <IndianRupee className="h-4 w-4" aria-hidden />Set amount

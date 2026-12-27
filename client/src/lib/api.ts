@@ -140,7 +140,7 @@ export const api = {
   tdmMe: () => request<TdmStatus>('GET', '/tdm/me'),
   tdmProof: (image: string, small: string, onWait?: (seconds: number) => void) => tdmProof(image, small, onWait),
   tdmSkip: () => request<TdmStatus>('POST', '/tdm/skip'),
-  tdmPay: (image: string) => request<TdmStatus>('POST', '/tdm/pay', { image }, 60_000),
+  tdmPay: (image?: string) => request<TdmStatus>('POST', '/tdm/pay', image ? { image } : {}, 60_000),
   tdmBoard: () => request<TdmBoard>('GET', '/tdm/board'),
   tdmProofImage: (userId: string) => request<{ image: string }>('GET', `/tdm/proof/${userId}`),
   tdmPayments: () => request<{ pending: TdmPaymentItem[]; recent: TdmPaymentItem[] }>('GET', '/tdm/payments'),
