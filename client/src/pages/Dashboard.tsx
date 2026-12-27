@@ -24,6 +24,7 @@ import { DayAvailabilityCard, useAnsweredToday, useAvailGuard } from '@/componen
 import { GreetingBar, MatchRail, NextDrop, TeamReadiness } from '@/components/lobby';
 import { CrestBanner } from '@/components/CrestBanner';
 import { SoundRequestsCard } from '@/components/SoundRequests';
+import { TdmCard, TdmPaymentsCard } from '@/components/Tdm';
 import { ChallengeHomeCard } from '@/components/Challenges';
 import { BotDraftsCard } from '@/components/BotDraftsCard';
 
@@ -88,6 +89,7 @@ function CaptainDashboard() {
       <div className="space-y-7">
         <BotDraftsCard />
         <SoundRequestsCard />
+        <TdmPaymentsCard />
         {requests.length > 0 && (
           <Link to="/team" className="group flex items-center justify-between gap-3 rounded-2xl bg-ember-500/10 p-3.5 text-sm ring-1 ring-ember-400/30 hover:bg-ember-500/15">
             <span className="flex items-center gap-2 text-ember-100">
@@ -109,6 +111,7 @@ function CaptainDashboard() {
         {next && !next.locked && team && <QuickPicker m={next} members={members} />}
 
         <DayAvailabilityCard canAnswer={false} />
+        <TdmCard />
 
         <MatchRail title="Tonight" matches={today} empty="Nothing else today. Rest those thumbs."
           action={<Link to="/matches" className="text-xs font-semibold text-ember-400 hover:text-ember-300">All matches</Link>} />
@@ -206,6 +209,7 @@ function PlayerDashboard() {
       <CrestBanner team={team?.name} />
       <GreetingBar name={user?.ign ?? ''} avatar={user?.avatar} />
       <div className="flex flex-col gap-7">
+        <TdmPaymentsCard />
         {!user?.pushEnabled && !user?.telegramLinked && !(WHATSAPP_ENABLED && user?.whatsappLinked) && (
           <Link to="/settings" className="group flex items-center gap-3 rounded-2xl border border-ember-400/30 bg-ember-500/10 p-3.5 text-sm text-ember-100">
             <BellRing className="h-4 w-4 shrink-0 text-ember-400" aria-hidden />
@@ -217,6 +221,7 @@ function PlayerDashboard() {
         {!matches.length && <motion.div layout className={invitesLive ? 'order-first' : undefined}><PlayClassicCard /></motion.div>}
         {/* Daily scrim availability: right at the top until today is answered, then below the stats. */}
         {!answeredToday && <DayAvailabilityCard />}
+        <TdmCard />
 
         {q.isLoading ? <Skeleton className="h-[26rem] rounded-[1.4rem]" /> : next ? (
           <NextDrop m={next} members={team?.members ?? []} onZero={() => qc.invalidateQueries({ queryKey: ['matches'] })}>

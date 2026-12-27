@@ -1,4 +1,4 @@
-import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User, DayBoard, DayChoice } from './types';
+import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User, DayBoard, DayChoice, TdmBoard, TdmPaymentItem, TdmProofResult, TdmSettings, TdmStatus } from './types';
 
 /** Empty in production: Vercel rewrites /api/* to the Render backend so the auth cookie stays first-party. */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -137,6 +137,16 @@ export const api = {
   updateAccount: (b: { currentPassword: string; email?: string; newPassword?: string }) => request<{ user: User }>('PATCH', '/me/account', b),
   updateMe: (b: Record<string, unknown>) => request<{ user: User }>('PATCH', '/me', b),
   setSoundsOff: (off: boolean) => request<{ user: User; pending: boolean }>('POST', '/me/sounds', { off }),
+  tdmMe: () => request<TdmStatus>('GET', '/tdm/me'),
+  tdmProof: (image: string, small: string, onWait?: (seconds: number) => void) => tdmProof(image, small, onWait),
+  tdmSkip: () => request<TdmStatus>('POST', '/tdm/skip'),
+  tdmPay: (image: string) => request<TdmStatus>('POST', '/tdm/pay', { image }, 60_000),
+  tdmBoard: () => request<TdmBoard>('GET', '/tdm/board'),
+  tdmProofImage: (userId: string) => request<{ image: string }>('GET', `/tdm/proof/${userId}`),
+  tdmPayments: () => request<{ pending: TdmPaymentItem[]; recent: TdmPaymentItem[] }>('GET', '/tdm/payments'),
+  tdmReview: (id: string, ok: boolean) => request<{ ok: true }>('POST', `/tdm/payments/${id}`, { ok }),
+  tdmSettings: () => request<TdmSettings>('GET', '/tdm/settings'),
+  saveTdmSettings: (b: Omit<TdmSettings, 'players'>) => request<{ ok: true }>('PUT', '/tdm/settings', b),
   soundRequests: () => request<{ requests: { userId: string; ign: string; avatar: string; requestedAt: string }[] }>('GET', '/team/sound-requests'),
   answerSoundRequest: (userId: string, approve: boolean) => request<{ ok: true; soundsOff: boolean }>('POST', `/team/sound-requests/${userId}`, { approve }),
   addFcmToken: (token: string) => request('POST', '/me/fcm-token', { token }),
@@ -205,6 +215,19 @@ async function readScorecard(id: string, image: string, onWait?: (seconds: numbe
 export { readScorecard as readScorecardWithProgress };
 
 /** Upload a schedule screenshot and poll until the server has read it (same background reading as results). */
+async function tdmProof(image: string, small: string, onWait?: (seconds: number) => void): Promise<TdmProofResult> {
+  const { jobId } = await request<{ jobId: string }>('POST', '/tdm/proof', { image, small }, 60_000);
+  const started = Date.now();
+  while (Date.now() - started < 230_000) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const j = await request<{ status: 'reading' | 'done' | 'failed'; seconds?: number; result?: TdmProofResult; error?: string }>('GET', `/tdm/proof-job/${jobId}`);
+    if (j.status === 'done' && j.result) return j.result;
+    if (j.status === 'failed') throw new Error(j.error || 'Could not read the screenshot');
+    onWait?.(j.seconds ?? Math.round((Date.now() - started) / 1000));
+  }
+  throw new Error('Reading took too long. Try again.');
+}
+
 async function readSchedule(image: string, onWait?: (seconds: number) => void): Promise<ParsedSchedule> {
   const { jobId } = await request<{ jobId: string }>('POST', '/matches/schedule-image', { image }, 60_000);
   const started = Date.now();

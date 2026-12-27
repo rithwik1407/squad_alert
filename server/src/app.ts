@@ -18,6 +18,7 @@ import { scrimsRouter } from './routes/scrims.js';
 import { cronRouter } from './routes/cron.js';
 import { invitesRouter } from './routes/invites.js';
 import { availabilityRouter } from './routes/availability.js';
+import { tdmRouter } from './routes/tdm.js';
 import { challengesRouter } from './routes/challenges.js';
 import { aiRouter } from './routes/ai.js';
 import { inboxRouter } from './routes/inbox.js';
@@ -36,6 +37,7 @@ export function createApp(getQueue: () => QueueLike) {
   // Results screenshots are sent as base64 JSON, so that one route gets a bigger body limit.
   app.use('/api/matches/:id/scorecard', express.json({ limit: '8mb' }));
   app.use('/api/matches/schedule-image', express.json({ limit: '8mb' }));
+  app.use(['/api/tdm/proof', '/api/tdm/pay'], express.json({ limit: '8mb' }));
   // Meta signs WhatsApp webhooks over the raw body, so keep a copy of it for that one route.
   app.use('/api/whatsapp/webhook', express.json({ limit: '1mb', verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = Buffer.from(buf); } }));
   app.use(express.json({ limit: '100kb' }));
@@ -66,7 +68,7 @@ export function createApp(getQueue: () => QueueLike) {
   });
 
   // Changes here show up on teammates' screens without a refresh (see lib/liveSync.ts).
-  for (const path of ['/api/team', '/api/matches', '/api/scrims', '/api/chat', '/api/invites', '/api/challenges', '/api/me', '/api/availability']) app.use(path, bumpOnWrite);
+  for (const path of ['/api/team', '/api/matches', '/api/scrims', '/api/chat', '/api/invites', '/api/challenges', '/api/me', '/api/availability', '/api/tdm']) app.use(path, bumpOnWrite);
 
   // Instant live updates: a signed token (through the normal cookie login), then a stream straight to this API.
   app.get('/api/live/token', requireAuth, (req, res) => {
@@ -93,6 +95,7 @@ export function createApp(getQueue: () => QueueLike) {
   app.use('/api/invites', invitesRouter);
   app.use('/api/challenges', challengesRouter);
   app.use('/api/availability', availabilityRouter);
+  app.use('/api/tdm', tdmRouter);
   app.use('/api/ai', aiRouter(getQueue));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));

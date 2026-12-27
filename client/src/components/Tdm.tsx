@@ -1,0 +1,510 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  AlertTriangle, Check, CheckCircle2, Clock, Copy, Crosshair, ImagePlus, IndianRupee, Loader2, Lock, Swords, X,
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { ago } from '@/lib/time';
+import type { TdmPaymentItem, TdmProofResult, TdmStatus } from '@/lib/types';
+import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
+import { Avatar, Button } from './ui';
+import { Modal, useDialog } from './Modal';
+import { useToast } from './Toast';
+
+/**
+ * The daily TDM deal: every player plays at least 2 TDM matches a day and sends the Career Results screenshot.
+ * A missed day costs a fine paid to one teammate by UPI (10, 20, 40... for days missed in a row), and the app
+ * stays locked until a missed day is paid.
+ */
+
+const short = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
+const niceDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const OPEN_EVENT = 'tdm-open';
+
+/** Open the TDM pop-up from anywhere (the Home card's buttons). */
+export const openTdm = (step: 'upload' | 'pay' = 'upload') => window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: step }));
+
+/** Shrink a screenshot to a JPEG data URL. */
+async function fileToDataUrl(file: File, maxW: number, quality: number): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const scale = Math.min(1, maxW / Math.max(img.naturalWidth, 1));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale);
+    c.height = Math.round(img.naturalHeight * scale);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', quality);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** UPI deep links: they open the payment app with the receiver and amount filled in. */
+function upiLinks(upi: string, name: string, amount: number, note: string) {
+  const q = new URLSearchParams({ pa: upi, pn: name, am: amount.toFixed(2), cu: 'INR', tn: note }).toString();
+  return { phonepe: `phonepe://pay?${q}`, any: `upi://pay?${q}`, gpay: `tez://upi/pay?${q}`, paytm: `paytmmp://pay?${q}` };
+}
+
+export function useTdmMe() {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ['tdm-me'], queryFn: api.tdmMe, enabled: Boolean(user && !user.isAdmin), staleTime: 20_000 });
+}
+
+function useRefreshTdm() {
+  const qc = useQueryClient();
+  return () => Promise.all(['tdm-me', 'tdm-board', 'tdm-payments'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+}
+
+/* ------------------------------------------------------------------ screenshot upload */
+
+function ProofUpload({ minMatches, onDone }: { minMatches: number; onDone?: (r: TdmProofResult) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const refresh = useRefreshTdm();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [waited, setWaited] = useState(0);
+  const [result, setResult] = useState<TdmProofResult | null>(null);
+  const [error, setError] = useState('');
+
+  async function send(file: File) {
+    setBusy(true); setError(''); setResult(null); setWaited(0);
+    try {
+      const [image, small] = await Promise.all([fileToDataUrl(file, 1800, 0.9), fileToDataUrl(file, 900, 0.72)]);
+      const r = await api.tdmProof(image, small, setWaited);
+      setResult(r);
+      await refresh();
+      if (r.done) { toast.success('TDM done for today ✅'); onDone?.(r); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read the screenshot');
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
+  return (
+    <div>
+      <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Career Results screenshot"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void send(f); }} />
+      <div className="rounded-xl border border-white/10 bg-black/30 p-3 text-sm text-zinc-300">
+        <p className="font-semibold text-white">How to take it</p>
+        <p className="mt-0.5 text-[13px] leading-snug">In BGMI open <b className="text-ember-300">Data → Career Results</b> after your matches and screenshot the list. It needs at least <b className="text-white">{minMatches} TDM (Arena)</b> matches with today's date.</p>
+      </div>
+      <Button className="mt-3 h-12 w-full justify-center" disabled={busy} onClick={() => fileRef.current?.click()}
+        icon={busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ImagePlus className="h-4 w-4" aria-hidden />}>
+        {busy ? `Checking the screenshot${waited ? ` · ${waited}s` : '…'}` : result && !result.done ? 'Send another screenshot' : 'Upload Career Results screenshot'}
+      </Button>
+      <AnimatePresence>
+        {result && (
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} role="status"
+            className={cn('mt-3 flex items-start gap-2.5 rounded-xl border p-3 text-sm',
+              result.done ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-100' : 'border-amber-400/40 bg-amber-500/10 text-amber-100')}>
+            {result.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />}
+            <span><b className="font-display uppercase">{result.matches}/{result.needed} matches.</b> {result.message}</span>
+          </motion.div>
+        )}
+        {error && (
+          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} role="alert" className="mt-3 rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-100">{error}</motion.p>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ payment */
+
+function PayPanel({ s, amount, days, onSent }: { s: TdmStatus; amount: number; days: { date: string; amount: number }[]; onSent?: () => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const refresh = useRefreshTdm();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const name = short(s.receiver.ign);
+  const links = upiLinks(s.receiver.upi, name, amount, `TDM fine ${days.map((d) => d.date.slice(5)).join(' ')}`.slice(0, 50));
+
+  async function send(file: File) {
+    setBusy(true);
+    try {
+      await api.tdmPay(await fileToDataUrl(file, 1200, 0.8));
+      await refresh();
+      toast.success(`Sent to ${name} to confirm`);
+      onSent?.();
+    } catch (e) { toast.error(e); } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
+  return (
+    <div>
+      <div className="rounded-xl border border-ember-400/30 bg-ember-500/10 p-3.5">
+        <div className="flex items-center gap-3">
+          <Avatar name={s.receiver.ign} src={s.receiver.avatar} size={44} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs uppercase tracking-wider text-zinc-400">Pay {name}</p>
+            <p className="font-display text-3xl font-bold leading-none text-white">₹{amount}</p>
+          </div>
+        </div>
+        {days.length > 0 && (
+          <ul className="mt-3 space-y-1 border-t border-white/10 pt-2.5 text-[13px] text-zinc-300">
+            {days.map((d) => <li key={d.date} className="flex justify-between"><span>Missed {niceDay(d.date)}</span><span className="font-mono text-white">₹{d.amount}</span></li>)}
+          </ul>
+        )}
+      </div>
+
+      <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">1 · Pay with UPI</p>
+      <div className="mt-1.5 grid grid-cols-2 gap-2">
+        <a href={links.phonepe} className="btn-primary h-12 justify-center"><IndianRupee className="h-4 w-4" aria-hidden />PhonePe</a>
+        <a href={links.any} className="btn-ghost h-12 justify-center border border-white/15">Other UPI app</a>
+        <a href={links.gpay} className="btn-ghost h-11 justify-center border border-white/10 text-sm">GPay</a>
+        <a href={links.paytm} className="btn-ghost h-11 justify-center border border-white/10 text-sm">Paytm</a>
+      </div>
+      <button type="button" onClick={() => { void navigator.clipboard?.writeText(s.receiver.upi).then(() => toast.success('UPI ID copied')); }}
+        className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-left text-sm text-zinc-300 hover:bg-white/5">
+        <span className="min-w-0 truncate">UPI ID <b className="font-mono text-white">{s.receiver.upi}</b></span>
+        <Copy className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
+      </button>
+      <p className="mt-1 text-[11px] text-zinc-500">If the app doesn't open with the amount, copy the UPI ID and pay ₹{amount} by hand.</p>
+
+      <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-zinc-500">2 · Send the payment screenshot</p>
+      <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Payment screenshot"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void send(f); }} />
+      <Button variant="ghost" className="mt-1.5 h-12 w-full justify-center border border-white/15" disabled={busy} onClick={() => fileRef.current?.click()}
+        icon={busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ImagePlus className="h-4 w-4" aria-hidden />}>
+        {busy ? 'Sending…' : 'I paid · upload screenshot'}
+      </Button>
+      <p className="mt-1 text-center text-[11px] text-zinc-500">{name} gets it and confirms the money came.</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ the pop-up on opening + the lock */
+
+type Step = 'ask' | 'upload' | 'later' | 'pay' | null;
+
+/** Mounted once in the layout: asks "Played TDM today?" when the app opens, and locks the app over an unpaid missed day. */
+export function TdmGate() {
+  const q = useTdmMe();
+  const s = q.data;
+  const refresh = useRefreshTdm();
+  const toast = useToast();
+  const [step, setStep] = useState<Step>(null);
+  const [skipping, setSkipping] = useState(false);
+
+  const todayOwed = s?.owed.filter((f) => f.date === s.today) ?? [];
+  const paidToday = Boolean(s?.pending?.dates.includes(s.today));
+  const needsAsk = Boolean(s?.on && s.plays && !s.blocked && !s.day?.done && !paidToday);
+
+  // Ask once each time the app is opened (a new tab/launch), not on every page.
+  useEffect(() => {
+    if (!s || !needsAsk) return;
+    const key = `tdm-asked-${s.today}`;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* private mode */ }
+    setStep(todayOwed.length ? 'pay' : 'ask');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.today, needsAsk]);
+
+  useEffect(() => {
+    const open = (e: Event) => setStep((e as CustomEvent<Step>).detail ?? 'upload');
+    window.addEventListener(OPEN_EVENT, open);
+    return () => window.removeEventListener(OPEN_EVENT, open);
+  }, []);
+
+  if (!s?.on || !s.plays) return null;
+
+  if (s.blocked) {
+    const past = s.owed;
+    return (
+      <div className="fixed inset-0 z-[70] overflow-y-auto bg-ink-950/95 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="tdm-lock-h">
+        <div className="mx-auto flex min-h-full max-w-md flex-col justify-center px-5 py-10">
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-red-500/15 ring-1 ring-red-400/40">
+            <Lock className="h-6 w-6 text-red-300" aria-hidden />
+          </div>
+          <h2 id="tdm-lock-h" className="mt-4 text-center font-display text-3xl font-bold uppercase text-white">Pay to unlock</h2>
+          <p className="mt-1.5 text-center text-sm text-zinc-300">
+            You missed the daily TDM ({s.minMatches} matches). SquadSync opens again once you pay {short(s.receiver.ign)} and send the screenshot.
+          </p>
+          {s.lastRejected && (
+            <p className="mt-3 flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-100">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{short(s.receiver.ign)} said your last payment didn't come. Pay again and send the new screenshot.
+            </p>
+          )}
+          <div className="mt-5 glass gborder p-4"><PayPanel s={s} amount={s.owedTotal} days={past} /></div>
+        </div>
+      </div>
+    );
+  }
+
+  const close = () => setStep(null);
+  async function skipToday() {
+    setSkipping(true);
+    try { await api.tdmSkip(); await refresh(); setStep('pay'); } catch (e) { toast.error(e); } finally { setSkipping(false); }
+  }
+
+  return (
+    <Modal open={step !== null} onClose={close} labelledBy="tdm-h">
+      <div className="p-5">
+        <div className="mb-4 flex items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ember-500/15 ring-1 ring-ember-400/40"><Crosshair className="h-5 w-5 text-ember-300" aria-hidden /></span>
+          <div className="min-w-0 flex-1">
+            <h2 id="tdm-h" className="font-display text-2xl font-bold uppercase leading-tight text-white">
+              {step === 'pay' ? 'Pay the TDM fine' : step === 'later' ? 'Not played yet' : step === 'upload' ? 'Send TDM proof' : 'Played TDM today?'}
+            </h2>
+            <p className="text-sm text-zinc-400">Daily deal: {s.minMatches} TDM matches{s.day && s.day.matches > 0 && !s.day.done ? ` · ${s.day.matches}/${s.minMatches} so far` : ''}</p>
+          </div>
+          <button type="button" onClick={close} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-lg text-zinc-400 hover:bg-white/5"><X className="h-5 w-5" aria-hidden /></button>
+        </div>
+
+        {step === 'ask' && (
+          <div className="grid gap-2">
+            <Button className="h-14 justify-center text-base" onClick={() => setStep('upload')} icon={<Check className="h-5 w-5" aria-hidden />}>Yes · send screenshot</Button>
+            <Button variant="ghost" className="h-14 justify-center border border-white/15 text-base" onClick={() => setStep('later')} icon={<X className="h-5 w-5" aria-hidden />}>No, not yet</Button>
+          </div>
+        )}
+
+        {step === 'upload' && s.day?.done && (
+          <p className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-3 text-sm text-emerald-100">
+            <CheckCircle2 className="h-4 w-4 text-emerald-300" aria-hidden />You're done for today ({s.day.matches} matches).
+          </p>
+        )}
+        {step === 'upload' && !s.day?.done && <ProofUpload minMatches={s.minMatches} onDone={() => setTimeout(close, 1600)} />}
+
+        {step === 'later' && (
+          <div className="grid gap-2">
+            <Option icon={<Clock className="h-5 w-5 text-sky-300" aria-hidden />} title="I'll play later today" text="Play before midnight and send the screenshot. You'll get a reminder at 9 PM." onClick={close} />
+            {s.paysFines && (
+              <Option icon={<IndianRupee className="h-5 w-5 text-ember-300" aria-hidden />} busy={skipping}
+                title={`Not playing today · pay ₹${s.todayFine}`}
+                text={`Pay ${short(s.receiver.ign)} now. Miss tomorrow too and it's ₹${s.todayFine * 2}.`}
+                onClick={() => void skipToday()} />
+            )}
+            <p className="mt-1 text-center text-[11px] text-zinc-500">No proof by midnight = ₹{s.todayFine || 0} fine, and the app locks until it's paid.</p>
+          </div>
+        )}
+
+        {step === 'pay' && (todayOwed.length || s.owedTotal ? (
+          <PayPanel s={s} amount={s.owedTotal} days={s.owed} onSent={close} />
+        ) : s.pending ? (
+          <p className="rounded-xl border border-sky-400/40 bg-sky-500/10 p-3 text-sm text-sky-100">₹{s.pending.amount} sent. Waiting for {short(s.receiver.ign)} to confirm.</p>
+        ) : <p className="text-sm text-zinc-400">Nothing to pay.</p>)}
+      </div>
+    </Modal>
+  );
+}
+
+function Option({ icon, title, text, onClick, busy }: { icon: ReactNode; title: string; text: string; onClick: () => void; busy?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={busy}
+      className="flex items-start gap-3 rounded-xl border border-white/10 bg-black/30 p-3.5 text-left transition-colors hover:border-white/20 hover:bg-white/[0.04] disabled:opacity-60">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.05]">{busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : icon}</span>
+      <span className="min-w-0">
+        <span className="block font-display text-base font-bold uppercase text-white">{title}</span>
+        <span className="block text-[13px] leading-snug text-zinc-400">{text}</span>
+      </span>
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ Home: today's board */
+
+function ImageModal({ src, title, onClose }: { src: string | null; title: string; onClose: () => void }) {
+  return (
+    <Modal open={Boolean(src)} onClose={onClose} labelledBy="tdm-img-h">
+      <div className="p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="tdm-img-h" className="font-display text-lg font-bold uppercase text-white">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-lg text-zinc-400 hover:bg-white/5"><X className="h-5 w-5" aria-hidden /></button>
+        </div>
+        {src && <img src={src} alt={title} className="w-full rounded-xl border border-white/10" />}
+      </div>
+    </Modal>
+  );
+}
+
+export function TdmCard() {
+  const { user } = useAuth();
+  const board = useQuery({ queryKey: ['tdm-board'], queryFn: api.tdmBoard, staleTime: 20_000 });
+  const me = useTdmMe();
+  const toast = useToast();
+  const [view, setView] = useState<{ src: string; title: string } | null>(null);
+  const b = board.data;
+  if (!b?.on) return null;
+  const s = me.data;
+  const doneCount = b.players.filter((p) => p.done).length;
+
+  async function open(p: NonNullable<typeof b>["players"][number]) {
+    if (!p.hasImage) return;
+    try { setView({ src: (await api.tdmProofImage(p.userId)).image, title: `${short(p.ign)} · TDM today` }); } catch (e) { toast.error(e); }
+  }
+
+  return (
+    <section aria-labelledby="tdm-card-h" className="glass gborder p-4 sm:p-5">
+      <h2 id="tdm-card-h" className="flex items-center gap-2 whitespace-nowrap text-xl font-bold uppercase text-white">
+        <Swords className="h-5 w-5 text-ember-400" aria-hidden />TDM today
+        <span className="ml-auto rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-xs font-normal normal-case text-zinc-300">{doneCount}/{b.players.length} done</span>
+      </h2>
+      <p className="mt-0.5 text-xs text-zinc-400">{b.minMatches} TDM matches each, every day. Tap a ✓ photo to see the screenshot.</p>
+
+      <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {b.players.map((p) => {
+          const mine = p.userId === user?._id;
+          return (
+            <li key={p.userId}>
+              <button type="button" onClick={() => void open(p)} disabled={!p.hasImage}
+                aria-label={`${short(p.ign)}: ${p.done ? 'done' : `${p.matches} of ${b.minMatches}`}${p.owed ? `, owes ₹${p.owed}` : ''}`}
+                className={cn('flex h-[7.25rem] w-full flex-col items-center justify-center gap-1 rounded-xl border px-1.5 transition-colors',
+                  p.done ? 'border-emerald-400/40 bg-emerald-500/[0.08]' : p.matches ? 'border-amber-400/40 bg-amber-500/[0.06]' : 'border-white/10 bg-black/30',
+                  p.hasImage && 'hover:border-white/30', mine && 'ring-1 ring-ember-400/50')}>
+                <span className="relative">
+                  <Avatar name={p.ign} src={p.avatar} size={42} dim={!p.done && !p.matches} />
+                  {p.done && <span className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-emerald-500 ring-2 ring-ink-900"><Check className="h-3 w-3 text-white" aria-hidden /></span>}
+                </span>
+                <span className="w-full truncate text-center text-[12px] font-semibold text-zinc-100">{short(p.ign)}</span>
+                <span className={cn('font-mono text-[11px]', p.done ? 'text-emerald-300' : p.matches ? 'text-amber-300' : 'text-zinc-500')}>
+                  {p.done ? `${p.matches} played` : p.matches ? `${p.matches}/${b.minMatches}` : 'not yet'}
+                </span>
+                {p.owed > 0 && !p.paying && <span className="rounded bg-red-500/15 px-1.5 font-mono text-[10px] text-red-300">₹{p.owed} due</span>}
+                {p.paying && <span className="rounded bg-sky-500/15 px-1.5 font-mono text-[10px] text-sky-300">paid · checking</span>}
+                {p.receiver && !p.owed && !p.paying && <span className="rounded bg-ember-500/15 px-1.5 text-[10px] font-semibold uppercase text-ember-300">gets fines</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {s?.plays && !s.day?.done && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <Button className="h-12 justify-center" onClick={() => openTdm('upload')} icon={<ImagePlus className="h-4 w-4" aria-hidden />}>
+            {s.day?.matches ? `Send more · ${s.day.matches}/${s.minMatches}` : 'Send TDM screenshot'}
+          </Button>
+          {s.owedTotal > 0 && (
+            <Button variant="ghost" className="h-12 justify-center border border-white/15" onClick={() => openTdm('pay')} icon={<IndianRupee className="h-4 w-4" aria-hidden />}>Pay ₹{s.owedTotal}</Button>
+          )}
+        </div>
+      )}
+      {s?.pending && <p className="mt-3 text-center text-xs text-sky-300">Your ₹{s.pending.amount} payment is waiting for {short(s.receiver.ign)} to confirm.</p>}
+      <ImageModal src={view?.src ?? null} title={view?.title ?? ''} onClose={() => setView(null)} />
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ the receiver / admin: payments to check */
+
+export function TdmPaymentsCard() {
+  const { user } = useAuth();
+  const board = useQuery({ queryKey: ['tdm-board'], queryFn: api.tdmBoard, staleTime: 20_000 });
+  const canCheck = Boolean(user?.isAdmin || (board.data?.receiverId && board.data.receiverId === user?._id));
+  const q = useQuery({ queryKey: ['tdm-payments'], queryFn: api.tdmPayments, enabled: canCheck });
+  const refresh = useRefreshTdm();
+  const toast = useToast();
+  const dialog = useDialog();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [view, setView] = useState<TdmPaymentItem | null>(null);
+  const list = q.data?.pending ?? [];
+  if (!canCheck || !list.length) return null;
+
+  async function answer(p: TdmPaymentItem, ok: boolean) {
+    if (!ok && !await dialog.confirm(`₹${p.amount} not received?`, { text: `${short(p.ign)} is told to pay again, and their app locks again if the day has passed.`, confirmLabel: 'Not received', danger: true })) return;
+    setBusy(p.id);
+    try {
+      await api.tdmReview(p.id, ok);
+      toast.success(ok ? `₹${p.amount} from ${short(p.ign)} confirmed` : `${short(p.ign)} asked to pay again`);
+      await refresh();
+    } catch (e) { toast.error(e); } finally { setBusy(null); }
+  }
+
+  return (
+    <section aria-labelledby="tdm-pay-h" className="glass gborder p-4 sm:p-5">
+      <h2 id="tdm-pay-h" className="mb-3 flex items-center gap-2 text-xl font-bold uppercase text-white">
+        <IndianRupee className="h-5 w-5 text-ember-400" aria-hidden />Fine payments
+        <span className="ml-1 rounded-md bg-ember-500/15 px-1.5 font-mono text-sm text-ember-300">{list.length}</span>
+      </h2>
+      <ul className="space-y-2">
+        <AnimatePresence initial={false}>
+          {list.map((p) => (
+            <motion.li key={p.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }}
+              className="rounded-xl border border-white/[0.07] bg-black/30 p-3">
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setView(p)} aria-label={`See ${short(p.ign)}'s payment screenshot`}
+                  className="relative h-16 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10">
+                  {p.image ? <img src={p.image} alt="" className="h-full w-full object-cover" /> : <Avatar name={p.ign} src={p.avatar} size={48} />}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 font-display text-base font-bold uppercase text-white"><span className="truncate">{short(p.ign)}</span><span className="font-mono text-ember-300">₹{p.amount}</span></p>
+                  <p className="text-xs leading-snug text-zinc-400">Missed {p.dates.map((d) => niceDay(d)).join(', ')} · {ago(p.at)}</p>
+                  <button type="button" onClick={() => setView(p)} className="text-xs font-semibold text-ember-300">See screenshot</button>
+                </div>
+              </div>
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button type="button" disabled={busy === p.id} onClick={() => void answer(p, false)}
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-300 hover:bg-white/5 disabled:opacity-50"><X className="h-4 w-4" aria-hidden />Not received</button>
+                <button type="button" disabled={busy === p.id} onClick={() => void answer(p, true)} className="btn-primary h-11 justify-center">
+                  <Check className="h-4 w-4" aria-hidden />Received
+                </button>
+              </div>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+      <ImageModal src={view?.image ?? null} title={view ? `${short(view.ign)} · ₹${view.amount}` : ''} onClose={() => setView(null)} />
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ admin settings */
+
+export function TdmSettingsCard() {
+  const { user } = useAuth();
+  const q = useQuery({ queryKey: ['tdm-settings'], queryFn: api.tdmSettings, enabled: Boolean(user?.isAdmin) });
+  const refresh = useRefreshTdm();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [f, setF] = useState<{ on: boolean; startDate: string; receiverId: string; upi: string; base: number; minMatches: number } | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (q.data && !f) setF({ on: q.data.on, startDate: q.data.startDate, receiverId: q.data.receiverId, upi: q.data.upi, base: q.data.base, minMatches: q.data.minMatches }); }, [q.data, f]);
+  if (!user?.isAdmin || !q.data || !f) return null;
+
+  async function save(next = f!) {
+    setSaving(true);
+    try {
+      await api.saveTdmSettings(next);
+      toast.success(next.on ? 'TDM deal is on' : 'TDM deal saved (off)');
+      await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['tdm-settings'] })]);
+    } catch (e) { toast.error(e); } finally { setSaving(false); }
+  }
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const amounts = [1, 2, 3, 4].map((n) => f.base * 2 ** (n - 1));
+
+  return (
+    <section aria-labelledby="tdm-set-h" className="glass gborder p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="tdm-set-h" className="flex items-center gap-2 text-xl font-bold uppercase text-white"><Swords className="h-5 w-5 text-ember-400" aria-hidden />Daily TDM deal</h2>
+        <button type="button" role="switch" aria-checked={f.on} aria-label="TDM deal on" onClick={() => { const n = { ...f, on: !f.on }; setF(n); void save(n); }}
+          className={cn('relative h-7 w-12 rounded-full transition-colors', f.on ? 'bg-ember-500' : 'bg-white/15')}>
+          <span className={cn('absolute top-1 h-5 w-5 rounded-full bg-white transition-all', f.on ? 'left-6' : 'left-1')} />
+        </button>
+      </div>
+      <p className="mt-1 text-sm text-zinc-400">
+        Each player plays {f.minMatches} TDM matches a day and sends the screenshot. Missed days in a row cost ₹{amounts.join(', ₹')}… paid to the receiver. The app locks until a missed day is paid.
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="block"><span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500">Starts on</span>
+          <input type="date" className="input h-11 w-full" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} /></label>
+        <label className="block"><span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500">Fines go to</span>
+          <select className="input h-11 w-full" value={f.receiverId} onChange={(e) => set({ receiverId: e.target.value })}>
+            <option value="">Pick a player</option>
+            {q.data.players.map((p) => <option key={p.userId} value={p.userId}>{short(p.ign)}</option>)}
+          </select></label>
+        <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500">Their UPI ID</span>
+          <input className="input h-11 w-full font-mono" value={f.upi} onChange={(e) => set({ upi: e.target.value.trim() })} autoCapitalize="off" spellCheck={false} /></label>
+        <label className="block"><span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500">First fine (₹)</span>
+          <input type="number" min={1} max={1000} className="input h-11 w-full" value={f.base} onChange={(e) => set({ base: Number(e.target.value) || 1 })} /></label>
+        <label className="block"><span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500">TDM matches a day</span>
+          <input type="number" min={1} max={10} className="input h-11 w-full" value={f.minMatches} onChange={(e) => set({ minMatches: Number(e.target.value) || 1 })} /></label>
+      </div>
+      <Button className="mt-3 h-11 w-full justify-center sm:w-auto" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
+    </section>
+  );
+}
