@@ -477,5 +477,11 @@ export interface TdmProofResult { matches: number; added: number; done: boolean;
 export interface TdmBoardPlayer { userId: string; ign: string; avatar: string; matches: number; done: boolean; hasImage: boolean; owed: number; paying: boolean; receiver: boolean; paused: boolean }
 export interface TdmBoard { on: boolean; startDate: string; today: string; minMatches: number; receiverId: string; players: TdmBoardPlayer[] }
 export interface TdmPaymentItem { id: string; userId: string; ign: string; avatar: string; amount: number; dates: string[]; status: 'pending' | 'ok' | 'rejected'; at: string; reviewedAt: string | null; image?: string }
-export interface TdmPlayerState { userId: string; ign: string; avatar: string; paused: boolean; pausedFrom: string; owed: number; streak: number; paying: boolean; receiver: boolean }
+export interface TdmPlayerState { userId: string; ign: string; avatar: string; base: number; paused: boolean; pausedFrom: string; owed: number; streak: number; paying: boolean; receiver: boolean }
 export interface TdmSettings { on: boolean; startDate: string; receiverId: string; upi: string; base: number; minMatches: number; players: TdmPlayerState[] }
+export interface TdmHistory {
+  userId: string; ign: string; avatar: string; amount: number; customAmount: boolean;
+  totals: { paid: number; owed: number; checking: number; waived: number };
+  fines: { date: string; amount: number; streak: number; status: 'owed' | 'pending' | 'paid' | 'waived' }[];
+  payments: { id: string; amount: number; dates: string[]; status: 'pending' | 'ok' | 'rejected'; at: string; reviewedAt: string | null }[];
+}

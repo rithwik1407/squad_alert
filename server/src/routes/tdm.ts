@@ -86,10 +86,10 @@ tdmRouter.post('/skip', ah(async (req, res) => {
   if (!deal.on || !finesApply(deal, req.user!)) throw badRequest('You have no fine to pay');
   const today = todayIST();
   if (await TdmDay.exists({ teamId, userId: req.user!._id, date: today, done: true })) throw conflict("You've already played today");
-  const { streak } = await syncFines(teamId, req.user!, deal, today);
+  const { streak, base } = await syncFines(teamId, req.user!, deal, today);
   await TdmFine.updateOne(
     { teamId, userId: req.user!._id, date: today },
-    { $setOnInsert: { streak: streak + 1, amount: fineAmount(deal.base, streak + 1), status: 'owed' } },
+    { $setOnInsert: { streak: streak + 1, amount: fineAmount(base, streak + 1), status: 'owed' } },
     { upsert: true },
   );
   res.json(await myStatus(teamId, req.user!));
@@ -214,7 +214,7 @@ tdmRouter.get('/settings', requireAdmin, ah(async (req, res) => {
       TdmPayment.exists({ teamId, userId: p._id, status: 'pending' }),
     ]);
     return {
-      userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', paused: pausedOn(ctl, today), pausedFrom: ctl?.pausedFrom ?? '',
+      userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', paused: pausedOn(ctl, today), pausedFrom: ctl?.pausedFrom ?? '', base: ctl?.base ?? 0,
       owed: owed.reduce((sum, f) => sum + f.amount, 0), streak, paying: Boolean(pending), receiver: String(p._id) === String(deal.receiverId ?? ''),
     };
   }));
@@ -290,4 +290,59 @@ tdmRouter.post('/players/:userId/reset', requireAdmin, ah(async (req, res) => {
   });
   console.log(`[tdm] admin reset ${shortIgn(u.ign)} (₹${total} waived)`);
   res.json({ ok: true, waived: total });
+}));
+
+/**
+ * Set the amount for one player: missing today costs that amount, then it doubles the same way (×2 for each
+ * further day in a row). What they already owe stays. amount null = back to the team's first fine.
+ */
+tdmRouter.post('/players/:userId/amount', requireAdmin, ah(async (req, res) => {
+  const { teamId, u } = await teamPlayer(req);
+  const { amount } = parse(z.object({ amount: z.number().int().min(1).max(100000).nullable() }), req.body);
+  const deal = await teamDeal(teamId);
+  const today = todayIST();
+  const full = await User.findById(u._id).select('email status createdAt').lean();
+  // Book every missed day up to yesterday first, at the old amount.
+  if (full) await syncFines(teamId, full, deal, today);
+  await TdmPlayer.updateOne(
+    { teamId, userId: u._id },
+    { $set: amount ? { base: amount, countFrom: today } : { base: 0 }, $setOnInsert: { teamId, userId: u._id } },
+    { upsert: true },
+  );
+  // A "not playing today" fine already booked for today takes the new amount.
+  if (amount) await TdmFine.updateOne({ teamId, userId: u._id, date: today, status: 'owed' }, { $set: { amount, streak: 1 } });
+  await touchTeam(teamId);
+  if (amount) {
+    void notifyPeople([String(u._id)], {
+      title: `Your TDM fine is now ₹${amount}`, body: `The admin set your amount: missing today costs ₹${amount}, then ₹${amount * 2}, ₹${amount * 4}… for days in a row.`,
+      url: '/settings', tag: 'tdm-amount', kind: 'tdm',
+    });
+  }
+  console.log(`[tdm] admin set ${shortIgn(u.ign)}'s amount to ${amount ? `₹${amount}` : 'the team amount'}`);
+  res.json({ ok: true });
+}));
+
+/** Payment history: every fine and payment. Players see their own; the admin and the receiver can see anyone's. */
+tdmRouter.get('/history', ah(async (req, res) => {
+  const teamId = teamIdOf(req);
+  const deal = await teamDeal(teamId);
+  const who = typeof req.query.userId === 'string' && req.query.userId ? req.query.userId : String(req.user!._id);
+  const mine = who === String(req.user!._id);
+  if (!mine && !isAdmin(req.user!) && String(req.user!._id) !== String(deal.receiverId ?? '')) throw forbidden('You can only see your own payments');
+  const u = await User.findOne({ _id: who, teamId }).select('ign avatar email status createdAt').lean();
+  if (!u) throw notFound('That player is not on the team');
+  await syncFines(teamId, u, deal);
+  const [fines, payments, ctl] = await Promise.all([
+    TdmFine.find({ teamId, userId: u._id }).sort({ date: -1 }).limit(90).lean(),
+    TdmPayment.find({ teamId, userId: u._id }).sort({ createdAt: -1 }).limit(40).select('-image -fineIds').lean(),
+    playerControl(teamId, u._id),
+  ]);
+  const sum = (st: string) => fines.filter((f) => f.status === st).reduce((s2, f) => s2 + f.amount, 0);
+  res.json({
+    userId: String(u._id), ign: u.ign, avatar: u.avatar ?? '',
+    amount: ctl?.base || deal.base, customAmount: Boolean(ctl?.base),
+    totals: { paid: sum('paid'), owed: sum('owed'), checking: sum('pending'), waived: sum('waived') },
+    fines: fines.map((f) => ({ date: f.date, amount: f.amount, streak: f.streak, status: f.status })),
+    payments: payments.map((p) => ({ id: String(p._id), amount: p.amount, dates: p.dates, status: p.status, at: p.createdAt, reviewedAt: p.reviewedAt })),
+  });
 }));

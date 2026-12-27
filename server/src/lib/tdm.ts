@@ -155,7 +155,7 @@ function firstDay(deal: TeamTdm, u: Who) {
   return deal.startDate && joined > deal.startDate ? joined : deal.startDate;
 }
 
-export interface PlayerControl { pausedFrom: string; pauses: { from: string; to: string }[]; countFrom: string }
+export interface PlayerControl { pausedFrom: string; pauses: { from: string; to: string }[]; countFrom: string; base: number }
 
 /** True when day d falls in a pause (a finished one, or the current one). */
 export function pausedOn(c: PlayerControl | null | undefined, d: string): boolean {
@@ -166,26 +166,27 @@ export function pausedOn(c: PlayerControl | null | undefined, d: string): boolea
 
 export async function playerControl(teamId: Types.ObjectId | string, userId: Types.ObjectId | string): Promise<PlayerControl | null> {
   const c = await TdmPlayer.findOne({ teamId, userId }).lean();
-  return c ? { pausedFrom: c.pausedFrom ?? '', pauses: (c.pauses ?? []).map((p) => ({ from: p.from ?? '', to: p.to ?? '' })), countFrom: c.countFrom ?? '' } : null;
+  return c ? { pausedFrom: c.pausedFrom ?? '', pauses: (c.pauses ?? []).map((p) => ({ from: p.from ?? '', to: p.to ?? '' })), countFrom: c.countFrom ?? '', base: c.base ?? 0 } : null;
 }
 
 /** Make the fines for every missed day up to yesterday. Safe to call often (unique index, nothing twice). */
 export async function syncFines(teamId: Types.ObjectId | string, u: Who, deal: TeamTdm, today = todayIST()) {
-  if (!deal.on || !deal.startDate || !finesApply(deal, u)) return { streak: 0 };
+  if (!deal.on || !deal.startDate || !finesApply(deal, u)) return { streak: 0, base: deal.base };
   const ctl = await playerControl(teamId, u._id);
+  const base = ctl?.base || deal.base;
   const first = firstDay(deal, u);
   const from = ctl?.countFrom && ctl.countFrom > first ? ctl.countFrom : first;
   const [done, fines] = await Promise.all([
     TdmDay.find({ teamId, userId: u._id, date: { $gte: from, $lt: today }, done: true }).distinct('date'),
     TdmFine.find({ teamId, userId: u._id, date: { $gte: from, $lt: today } }).distinct('date'),
   ]);
-  const { make, streak } = finesToMake({ from, until: today, done: new Set(done as string[]), existing: new Set(fines as string[]), base: deal.base, paused: (d) => pausedOn(ctl, d) });
+  const { make, streak } = finesToMake({ from, until: today, done: new Set(done as string[]), existing: new Set(fines as string[]), base, paused: (d) => pausedOn(ctl, d) });
   if (make.length) {
     await TdmFine.insertMany(make.map((f) => ({ teamId, userId: u._id, ...f })), { ordered: false }).catch((e) => {
       if ((e as { code?: number }).code !== 11000 && !/E11000/.test(String(e))) throw e;
     });
   }
-  return { streak };
+  return { streak, base };
 }
 
 /** Everything one player's app needs: today's proof, fines, whether the app is locked. */
@@ -200,7 +201,7 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
   if (!base.on || !playsDeal(u)) return off;
   // Paused by the admin: no questions, no fines, no lock.
   if (pausedOn(await playerControl(teamId, u._id), today)) return { ...off, paused: true };
-  const { streak } = await syncFines(teamId, u, deal, today);
+  const { streak, base: playerBase } = await syncFines(teamId, u, deal, today);
   const [day, fines, pending, last] = await Promise.all([
     TdmDay.findOne({ teamId, userId: u._id, date: today }).select('matches done').lean(),
     TdmFine.find({ teamId, userId: u._id, status: 'owed' }).sort({ date: 1 }).lean(),
@@ -214,7 +215,7 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
     day: { matches: day?.matches ?? 0, done: Boolean(day?.done) },
     streak,
     /** What skipping today would cost. */
-    todayFine: paysFines && !day?.done ? fineAmount(deal.base, streak + 1) : 0,
+    todayFine: paysFines && !day?.done ? fineAmount(playerBase, streak + 1) : 0,
     owed, owedTotal: owed.reduce((s, f) => s + f.amount, 0),
     pending: pending ? { amount: pending.amount, dates: pending.dates, at: pending.createdAt } : null,
     lastRejected: last?.status === 'rejected',

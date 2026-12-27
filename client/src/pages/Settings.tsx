@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AccentPicker } from '@/components/AccentPicker';
-import { TdmSettingsCard } from '@/components/Tdm';
+import { TdmMyHistoryCard, TdmSettingsCard } from '@/components/Tdm';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
@@ -123,6 +123,7 @@ export default function Settings() {
     <div>
       <PageHeader eyebrow="Settings" title="Alerts & profile" />
       <motion.div variants={list} initial="initial" animate="animate" className="grid gap-6 lg:grid-cols-2">
+        <TdmMyHistoryCard />
         <AccentPicker />
         <TdmSettingsCard />
         {WHATSAPP_ENABLED && (
