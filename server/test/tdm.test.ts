@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, fineAmount, finesToMake, isTdm, rowDate, tdmMatchesOn, toCareerRows } from '../src/lib/tdm.js';
+import { addDays, fineAmount, finesToMake, isTdm, pausedOn, rowDate, tdmMatchesOn, toCareerRows } from '../src/lib/tdm.js';
 
 describe('TDM fines', () => {
   it('doubles for each missed day in a row', () => {
@@ -26,6 +26,24 @@ describe('TDM fines', () => {
   it('makes nothing before the start or for today', () => {
     expect(finesToMake({ from: '2026-12-28', until: '2026-12-28', done: new Set(), existing: new Set(), base: 10 }).make).toEqual([]);
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+  });
+});
+
+describe('pausing a player', () => {
+  const ctl = { pausedFrom: '', pauses: [{ from: '2026-12-26', to: '2026-12-28' }], countFrom: '' };
+
+  it('knows which days were paused', () => {
+    expect(['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28'].map((d) => pausedOn(ctl, d))).toEqual([false, true, true, false]);
+    expect(pausedOn({ ...ctl, pausedFrom: '2026-12-30' }, '2027-01-02')).toBe(true);
+  });
+
+  it('skips paused days and carries the run on after resuming', () => {
+    const r = finesToMake({ from: '2026-12-25', until: '2026-12-30', done: new Set(), existing: new Set(), base: 10, paused: (d) => pausedOn(ctl, d) });
+    expect(r.make).toEqual([
+      { date: '2026-12-25', streak: 1, amount: 10 },
+      { date: '2026-12-28', streak: 2, amount: 20 },
+      { date: '2026-12-29', streak: 3, amount: 40 },
+    ]);
   });
 });
 

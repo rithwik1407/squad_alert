@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertTriangle, Check, CheckCircle2, Clock, Copy, Crosshair, ImagePlus, IndianRupee, Loader2, Lock, Swords, X,
+  AlertTriangle, Check, CheckCircle2, Clock, Copy, Crosshair, ImagePlus, IndianRupee, Loader2, Lock, Pause, Play, RotateCcw, Swords, X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/time';
-import type { TdmPaymentItem, TdmProofResult, TdmStatus } from '@/lib/types';
+import type { TdmPaymentItem, TdmPlayerState, TdmProofResult, TdmStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar, Button } from './ui';
@@ -363,9 +363,10 @@ export function TdmCard() {
                 </span>
                 <span className="w-full truncate text-center text-[12px] font-semibold text-zinc-100">{short(p.ign)}</span>
                 <span className={cn('font-mono text-[11px]', p.done ? 'text-emerald-300' : p.matches ? 'text-amber-300' : 'text-zinc-500')}>
-                  {p.done ? `${p.matches} played` : p.matches ? `${p.matches}/${b.minMatches}` : 'not yet'}
+                  {p.done ? `${p.matches} played` : p.matches ? `${p.matches}/${b.minMatches}` : p.paused ? 'off' : 'not yet'}
                 </span>
-                {p.owed > 0 && !p.paying && <span className="rounded bg-red-500/15 px-1.5 font-mono text-[10px] text-red-300">₹{p.owed} due</span>}
+                {p.paused && <span className="rounded bg-white/10 px-1.5 text-[10px] font-semibold uppercase text-zinc-300">paused</span>}
+                {p.owed > 0 && !p.paying && !p.paused && <span className="rounded bg-red-500/15 px-1.5 font-mono text-[10px] text-red-300">₹{p.owed} due</span>}
                 {p.paying && <span className="rounded bg-sky-500/15 px-1.5 font-mono text-[10px] text-sky-300">paid · checking</span>}
                 {p.receiver && !p.owed && !p.paying && <span className="rounded bg-ember-500/15 px-1.5 text-[10px] font-semibold uppercase text-ember-300">gets fines</span>}
               </button>
@@ -455,6 +456,72 @@ export function TdmPaymentsCard() {
 
 /* ------------------------------------------------------------------ admin settings */
 
+/** Admin: pause / resume the deal for one teammate, and reset what they owe. */
+function TdmPlayersList({ players, base }: { players: TdmPlayerState[]; base: number }) {
+  const refresh = useRefreshTdm();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const dialog = useDialog();
+  const [busy, setBusy] = useState<string | null>(null);
+  const after = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['tdm-settings'] })]);
+
+  async function pause(p: TdmPlayerState) {
+    const next = !p.paused;
+    if (!next || await dialog.confirm(`Pause the TDM deal for ${short(p.ign)}?`, {
+      text: `${short(p.ign)} won't be asked for screenshots, won't get fines and won't be locked until you turn it back on.${p.owed ? ` The ₹${p.owed} they owe stays for when it's back on.` : ''}`,
+      confirmLabel: 'Pause',
+    })) {
+      setBusy(p.userId);
+      try { await api.tdmPause(p.userId, next); toast.success(next ? `Paused for ${short(p.ign)}` : `Back on for ${short(p.ign)}${p.owed ? ` · owes ₹${p.owed}` : ''}`); await after(); }
+      catch (e) { toast.error(e); } finally { setBusy(null); }
+    }
+  }
+  async function reset(p: TdmPlayerState) {
+    if (!await dialog.confirm(`Reset ${short(p.ign)}'s fine?`, {
+      text: `${p.owed ? `The ₹${p.owed} they owe is cleared. ` : ''}Missed days start counting again from today, so their next fine is ₹${base}.${p.paying ? ' A payment already sent still waits for the check.' : ''}`,
+      confirmLabel: 'Reset', danger: true,
+    })) return;
+    setBusy(p.userId);
+    try { await api.tdmReset(p.userId); toast.success(`${short(p.ign)} reset`); await after(); }
+    catch (e) { toast.error(e); } finally { setBusy(null); }
+  }
+
+  return (
+    <div className="mt-5 border-t border-white/10 pt-4">
+      <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Players</p>
+      <ul className="mt-2 space-y-2">
+        {players.map((p) => (
+          <li key={p.userId} className={cn('rounded-xl border p-2.5', p.paused ? 'border-white/[0.06] bg-black/20' : 'border-white/10 bg-black/30')}>
+            <div className="flex items-center gap-3">
+              <Avatar name={p.ign} src={p.avatar} size={40} dim={p.paused} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-display text-base font-bold uppercase text-white">{short(p.ign)}</p>
+                <p className="text-xs text-zinc-400">
+                  {p.paused ? <span className="font-semibold text-zinc-300">Paused</span> : p.receiver ? 'Gets the fines' : p.owed ? <span className="text-red-300">Owes ₹{p.owed}</span> : 'Nothing owed'}
+                  {p.paused && p.owed > 0 && <span className="text-red-300"> · owes ₹{p.owed}</span>}
+                  {p.paying && <span className="text-sky-300"> · payment to check</span>}
+                  {!p.paused && p.owed > 0 && p.streak > 1 && <span> · missed {p.streak} days in a row</span>}
+                </p>
+              </div>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button type="button" disabled={busy === p.userId} onClick={() => void pause(p)}
+                className={cn('flex h-10 items-center justify-center gap-1.5 rounded-lg border text-sm font-semibold disabled:opacity-50',
+                  p.paused ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/15' : 'border-white/10 text-zinc-200 hover:bg-white/5')}>
+                {p.paused ? <><Play className="h-4 w-4" aria-hidden />Turn on</> : <><Pause className="h-4 w-4" aria-hidden />Pause</>}
+              </button>
+              <button type="button" disabled={busy === p.userId || p.receiver} onClick={() => void reset(p)}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-40">
+                <RotateCcw className="h-4 w-4" aria-hidden />Reset fine
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function TdmSettingsCard() {
   const { user } = useAuth();
   const q = useQuery({ queryKey: ['tdm-settings'], queryFn: api.tdmSettings, enabled: Boolean(user?.isAdmin) });
@@ -505,6 +572,7 @@ export function TdmSettingsCard() {
           <input type="number" min={1} max={10} className="input h-11 w-full" value={f.minMatches} onChange={(e) => set({ minMatches: Number(e.target.value) || 1 })} /></label>
       </div>
       <Button className="mt-3 h-11 w-full justify-center sm:w-auto" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
+      <TdmPlayersList players={q.data.players} base={f.base} />
     </section>
   );
 }

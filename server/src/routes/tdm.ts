@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { ah, parse } from '../middleware/handlers.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
-import { isAdmin, Team, TdmDay, TdmFine, TdmPayment, User } from '../models/index.js';
+import { isAdmin, Team, TdmDay, TdmFine, TdmPayment, TdmPlayer, User } from '../models/index.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { todayIST } from '../lib/schedule.js';
 import { notifyPeople } from '../lib/notifyPeople.js';
@@ -10,7 +10,7 @@ import { touchTeam } from '../lib/liveSync.js';
 import { scorecardReaderReady } from '../lib/scorecard.js';
 import { getScorecardJob, startScorecardJob } from '../lib/scorecardJobs.js';
 import {
-  DEFAULT_TDM_UPI, fineAmount, finesApply, myStatus, playsDeal, readCareerResults, syncFines, tdmMatchesOn, teamDeal,
+  DEFAULT_TDM_UPI, fineAmount, finesApply, myStatus, pausedOn, playerControl, playsDeal, readCareerResults, syncFines, tdmMatchesOn, teamDeal,
 } from '../lib/tdm.js';
 
 /** The daily TDM deal: proof screenshots, fines, UPI payments and the receiver's approvals. */
@@ -124,6 +124,7 @@ tdmRouter.get('/board', ah(async (req, res) => {
   const today = todayIST();
   const players = (await User.find({ teamId, status: { $ne: 'pending' } }).select('ign avatar email status createdAt').sort({ createdAt: 1 }).lean()).filter(playsDeal);
   if (deal.on) await Promise.all(players.map((p) => syncFines(teamId, p, deal, today)));
+  const controls = new Map((await TdmPlayer.find({ teamId }).lean()).map((c) => [String(c.userId), c]));
   const [days, owed, pending] = await Promise.all([
     TdmDay.find({ teamId, date: today }).select('userId matches done image').lean(),
     TdmFine.aggregate<{ _id: unknown; total: number }>([{ $match: { teamId, status: 'owed' } }, { $group: { _id: '$userId', total: { $sum: '$amount' } } }]),
@@ -140,6 +141,7 @@ tdmRouter.get('/board', ah(async (req, res) => {
       return {
         userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', matches: d?.matches ?? 0, done: Boolean(d?.done), hasImage: Boolean(d?.image),
         owed: owedOf.get(String(p._id)) ?? 0, paying: pendingOf.has(String(p._id)), receiver: String(p._id) === String(deal.receiverId ?? ''),
+        paused: Boolean(controls.get(String(p._id))?.pausedFrom),
       };
     }),
   });
@@ -202,10 +204,23 @@ tdmRouter.get('/settings', requireAdmin, ah(async (req, res) => {
   const players = (await User.find({ teamId, status: { $ne: 'pending' } }).select('ign avatar email').sort({ createdAt: 1 }).lean()).filter((u) => !isAdmin(u));
   // Not set yet: suggest Vasanth, the teammate the team pays.
   const guess = players.find((p) => /vasanth/i.test(p.ign));
+  const today = todayIST();
+  const states = await Promise.all(players.map(async (p) => {
+    const full = await User.findById(p._id).select('email status createdAt').lean();
+    const { streak } = full ? await syncFines(teamId, full, deal, today) : { streak: 0 };
+    const [ctl, owed, pending] = await Promise.all([
+      playerControl(teamId, p._id),
+      TdmFine.find({ teamId, userId: p._id, status: 'owed' }).select('amount').lean(),
+      TdmPayment.exists({ teamId, userId: p._id, status: 'pending' }),
+    ]);
+    return {
+      userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', paused: pausedOn(ctl, today), pausedFrom: ctl?.pausedFrom ?? '',
+      owed: owed.reduce((sum, f) => sum + f.amount, 0), streak, paying: Boolean(pending), receiver: String(p._id) === String(deal.receiverId ?? ''),
+    };
+  }));
   res.json({
-    on: deal.on, startDate: deal.startDate || todayIST(), receiverId: String(deal.receiverId ?? guess?._id ?? ''),
-    upi: deal.upi || DEFAULT_TDM_UPI, base: deal.base, minMatches: deal.minMatches,
-    players: players.map((p) => ({ userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '' })),
+    on: deal.on, startDate: deal.startDate || today, receiverId: String(deal.receiverId ?? guess?._id ?? ''),
+    upi: deal.upi || DEFAULT_TDM_UPI, base: deal.base, minMatches: deal.minMatches, players: states,
   });
 }));
 
@@ -223,4 +238,56 @@ tdmRouter.put('/settings', requireAdmin, ah(async (req, res) => {
   if (!await User.exists({ _id: body.receiverId, teamId })) throw badRequest('Pick a player from the team');
   await Team.updateOne({ _id: teamId }, { $set: { tdm: body } });
   res.json({ ok: true });
+}));
+
+/* ------------------------------------------------------------------ admin: per-player pause and reset */
+
+async function teamPlayer(req: Request) {
+  const teamId = teamIdOf(req);
+  const u = await User.findOne({ _id: req.params.userId, teamId }).select('ign email').lean();
+  if (!u) throw notFound('That player is not on the team');
+  if (isAdmin(u)) throw badRequest('The admin is not part of the TDM deal');
+  return { teamId, u };
+}
+
+/** Pause: the player isn't asked, fined or locked from today. Resume: from today it counts again, and what they owed stays. */
+tdmRouter.post('/players/:userId/pause', requireAdmin, ah(async (req, res) => {
+  const { teamId, u } = await teamPlayer(req);
+  const { paused } = parse(z.object({ paused: z.boolean() }), req.body);
+  const today = todayIST();
+  const c = await TdmPlayer.findOneAndUpdate({ teamId, userId: u._id }, { $setOnInsert: { teamId, userId: u._id } }, { upsert: true, new: true });
+  if (paused && !c.pausedFrom) {
+    c.pausedFrom = today;
+  } else if (!paused && c.pausedFrom) {
+    if (c.pausedFrom < today) c.pauses.push({ from: c.pausedFrom, to: today });
+    c.pausedFrom = '';
+  } else {
+    res.json({ ok: true, paused });
+    return;
+  }
+  await c.save();
+  await touchTeam(teamId);
+  const owed = (await TdmFine.find({ teamId, userId: u._id, status: 'owed' }).select('amount').lean()).reduce((sum, f) => sum + f.amount, 0);
+  void notifyPeople([String(u._id)], paused
+    ? { title: 'TDM deal paused for you', body: 'The admin paused your daily TDM. No screenshots or fines until it is turned back on.', url: '/', tag: 'tdm-pause', kind: 'tdm' }
+    : { title: 'TDM deal is back on', body: `Play ${(await teamDeal(teamId)).minMatches} TDM matches a day again.${owed ? ` You still owe ₹${owed}.` : ''}`, url: '/', tag: 'tdm-pause', kind: 'tdm', button: 'Open SquadSync' });
+  console.log(`[tdm] admin ${paused ? 'paused' : 'resumed'} ${shortIgn(u.ign)}`);
+  res.json({ ok: true, paused });
+}));
+
+/** Reset: what the player owes is waived and the count starts again from today (next fine is the first one). */
+tdmRouter.post('/players/:userId/reset', requireAdmin, ah(async (req, res) => {
+  const { teamId, u } = await teamPlayer(req);
+  const today = todayIST();
+  const owed = await TdmFine.find({ teamId, userId: u._id, status: 'owed' }).select('amount').lean();
+  await TdmFine.updateMany({ teamId, userId: u._id, status: 'owed' }, { $set: { status: 'waived' } });
+  await TdmPlayer.updateOne({ teamId, userId: u._id }, { $set: { countFrom: today }, $setOnInsert: { teamId, userId: u._id } }, { upsert: true });
+  await touchTeam(teamId);
+  const total = owed.reduce((sum, f) => sum + f.amount, 0);
+  void notifyPeople([String(u._id)], {
+    title: 'TDM fine reset', body: `The admin reset your TDM fine${total ? ` (₹${total} cleared)` : ''}. The count starts again from today.`,
+    url: '/', tag: 'tdm-reset', kind: 'tdm',
+  });
+  console.log(`[tdm] admin reset ${shortIgn(u.ign)} (₹${total} waived)`);
+  res.json({ ok: true, waived: total });
 }));
