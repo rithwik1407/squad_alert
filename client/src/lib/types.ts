@@ -460,3 +460,21 @@ export interface DayBoard {
   myDays: Record<string, DayChoice>;
   board: { userId: string; ign: string; avatar: string; choice: DayChoice | null; note: string; from: string; to: string; time: string; updatedAt: string | null }[];
 }
+
+/** The daily TDM deal (server routes/tdm.ts). */
+export interface TdmReceiver { userId: string; ign: string; avatar: string; upi: string }
+export interface TdmFineDay { date: string; streak: number; amount: number }
+export interface TdmStatus {
+  on: boolean; startDate: string; today: string; minMatches: number; receiver: TdmReceiver;
+  plays: boolean; paysFines: boolean;
+  day: { matches: number; done: boolean } | null;
+  streak: number; todayFine: number;
+  owed: TdmFineDay[]; owedTotal: number;
+  pending: { amount: number; dates: string[]; at: string } | null;
+  lastRejected: boolean; blocked: boolean;
+}
+export interface TdmProofResult { matches: number; added: number; done: boolean; needed: number; otherDays: string[]; message: string }
+export interface TdmBoardPlayer { userId: string; ign: string; avatar: string; matches: number; done: boolean; hasImage: boolean; owed: number; paying: boolean; receiver: boolean }
+export interface TdmBoard { on: boolean; startDate: string; today: string; minMatches: number; receiverId: string; players: TdmBoardPlayer[] }
+export interface TdmPaymentItem { id: string; userId: string; ign: string; avatar: string; amount: number; dates: string[]; status: 'pending' | 'ok' | 'rejected'; at: string; reviewedAt: string | null; image?: string }
+export interface TdmSettings { on: boolean; startDate: string; receiverId: string; upi: string; base: number; minMatches: number; players: { userId: string; ign: string; avatar: string }[] }

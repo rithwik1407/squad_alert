@@ -17,6 +17,18 @@ const teamSchema = new Schema(
     drops: { type: Map, of: String, default: {} },
     /** Bumped after any change to the team's matches, stats or squads. Apps poll it to refresh live. */
     liveRevAt: { type: Date, default: null },
+    /** The daily TDM deal (see models/Tdm.ts). Off until the admin switches it on. */
+    tdm: {
+      on: { type: Boolean, default: false },
+      /** First day (YYYY-MM-DD, IST) that counts. */
+      startDate: { type: String, default: '' },
+      /** The teammate who gets the fines. */
+      receiverId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      upi: { type: String, default: '' },
+      /** Fine for the first missed day; it doubles for each further day in a row. */
+      base: { type: Number, default: 10 },
+      minMatches: { type: Number, default: 2 },
+    },
   },
   { timestamps: true },
 );

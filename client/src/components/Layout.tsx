@@ -13,6 +13,7 @@ import { aiStore, useAi } from '@/lib/aiStore';
 import { Avatar, cx, Skeleton } from './ui';
 import { Logo } from './Logo';
 import { Crest } from './Crest';
+import { TdmGate } from './Tdm';
 import { TeamChat } from './TeamChat';
 
 export function Layout() {
@@ -165,6 +166,7 @@ export function Layout() {
 
       {/* The AI page has its own chat box in the same corner. */}
       {!wide && <TeamChat />}
+      <TdmGate />
 
       {/* Mobile bottom nav */}
       {/* Floating dock: a rounded glass bar above the home indicator, with a glowing pill behind the active tab. */}

@@ -1,0 +1,258 @@
+import { Types } from 'mongoose';
+import { AppFlag, isAdmin, Team, TdmDay, TdmFine, TdmPayment, User } from '../models/index.js';
+import { HttpError } from './errors.js';
+import { extractJson, readImage, type VisionTask } from './scorecard.js';
+import { todayIST } from './schedule.js';
+import { notifyPeople } from './notifyPeople.js';
+
+/* ------------------------------------------------------------------ rules (pure, tested) */
+
+export const DEFAULT_TDM_UPI = '9666243431.wallet@phonepe';
+
+/** YYYY-MM-DD plus n days. */
+export function addDays(date: string, n: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 1st missed day in a row = base, 2nd = 2×, 3rd = 4×, ... */
+export function fineAmount(base: number, streak: number): number {
+  return base * 2 ** Math.min(Math.max(streak, 1) - 1, 20);
+}
+
+export interface FineToMake { date: string; streak: number; amount: number }
+
+/**
+ * Walk the days from `from` up to (not including) `until` and say which missed days still need a fine.
+ * A day with a proof resets the run; a day without one adds to it. Days that already have a fine keep it.
+ * Also returns the run of missed days just before `until`.
+ */
+export function finesToMake(opts: { from: string; until: string; done: Set<string>; existing: Set<string>; base: number }) {
+  const make: FineToMake[] = [];
+  let streak = 0;
+  if (!opts.from) return { make, streak };
+  for (let d = opts.from; d < opts.until; d = addDays(d, 1)) {
+    if (opts.done.has(d)) { streak = 0; continue; }
+    streak += 1;
+    if (!opts.existing.has(d)) make.push({ date: d, streak, amount: fineAmount(opts.base, streak) });
+  }
+  return { make, streak };
+}
+
+/* ------------------------------------------------------------------ reading the Career Results screenshot */
+
+export interface CareerRow { mode: string; detail: string; date: string; time: string; result: string }
+
+/** The image isn't a BGMI Career Results list. */
+export class NotCareerScreenError extends HttpError {
+  name = 'NotCareerScreenError';
+  constructor() { super(422, 'This is not the Career Results screen. In BGMI open Data → Career Results and screenshot the list of matches.'); }
+}
+
+const PROMPT = `This is a BGMI (Battlegrounds Mobile India) "Career Results" screen: a list of the player's recent matches.
+Each row shows a result label (Victory, Failed, SSS, a rank...), a mode name on top (e.g. "Arena", "Ranked Classic Mode (TPP)"),
+a detail line under it (e.g. "Squad-Arena Training: Warehouse", "Squad-Livik") and a date line like "India-12/26 14:18".
+Return every row you can read, top to bottom, including a row cut off at the bottom if its date is readable:
+mode (top line), detail (the line under it), date as MM/DD exactly as shown (e.g. "12/26"), time as HH:MM (e.g. "14:18"), result label.
+Set isCareerResults to true only if the image really is this Career Results list. For anything else set it to false and return no rows.`;
+
+const JSON_HINT = `
+Reply with JSON only, no other text, in exactly this shape:
+{"isCareerResults": true, "rows": [{"mode": "Arena", "detail": "Squad-Arena Training: Warehouse", "date": "12/26", "time": "14:18", "result": "Victory"}]}`;
+
+const ROW = { mode: 'string', detail: 'string', date: 'string', time: 'string', result: 'string' } as const;
+const SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['isCareerResults', 'rows'],
+  properties: {
+    isCareerResults: { type: 'boolean' },
+    rows: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: false, required: Object.keys(ROW), properties: Object.fromEntries(Object.keys(ROW).map((k) => [k, { type: 'string' }])) },
+    },
+  },
+};
+const GEMINI_SCHEMA = {
+  type: 'OBJECT', required: ['isCareerResults', 'rows'],
+  properties: {
+    isCareerResults: { type: 'BOOLEAN' },
+    rows: { type: 'ARRAY', items: { type: 'OBJECT', required: Object.keys(ROW), properties: Object.fromEntries(Object.keys(ROW).map((k) => [k, { type: 'STRING' }])) } },
+  },
+};
+
+export function toCareerRows(text: string): CareerRow[] {
+  const p = extractJson<{ isCareerResults?: boolean; rows?: Partial<CareerRow>[] }>(text, 'Could not read that screenshot. Try a clearer one.');
+  const rows = (p.rows ?? []).map((r) => ({
+    mode: String(r.mode ?? '').trim(), detail: String(r.detail ?? '').trim(),
+    date: String(r.date ?? '').trim(), time: String(r.time ?? '').trim(), result: String(r.result ?? '').trim(),
+  })).filter((r) => r.date || r.mode);
+  if (p.isCareerResults === false || !rows.length) throw new NotCareerScreenError();
+  return rows;
+}
+
+const TASK: VisionTask<CareerRow[]> = {
+  prompt: PROMPT, jsonHint: JSON_HINT, schema: SCHEMA, geminiSchema: GEMINI_SCHEMA,
+  parse: toCareerRows, isFinal: (e) => e instanceof NotCareerScreenError, manual: 'try again in a minute',
+};
+
+export function readCareerResults(dataUrl: string): Promise<CareerRow[]> {
+  return readImage(dataUrl, TASK);
+}
+
+/** TDM in BGMI is the "Arena" family (Team Deathmatch, Arena Training: Warehouse, Hangar, Ruins, Library...). */
+export function isTdm(r: CareerRow): boolean {
+  return /arena|tdm|team\s*death\s*match|deathmatch|warehouse|hangar|ruins|library|gun\s*game/i.test(`${r.mode} ${r.detail}`)
+    && !/classic|ranked\s*classic|erangel|miramar|sanhok|vikendi|livik|karakin|nusa|rondo/i.test(`${r.mode} ${r.detail}`);
+}
+
+/** "12/26" → "2026-12-26" for the year of `today` (or last year, for a December row read in early January). */
+export function rowDate(raw: string, today: string): string | null {
+  const m = /(\d{1,2})\s*[/.-]\s*(\d{1,2})/.exec(raw);
+  if (!m) return null;
+  const mm = Number(m[1]); const dd = Number(m[2]);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  let y = Number(today.slice(0, 4));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (`${y}-${pad(mm)}-${pad(dd)}` > addDays(today, 1)) y -= 1;
+  return `${y}-${pad(mm)}-${pad(dd)}`;
+}
+
+/** The TDM matches in the rows for `day`, as unique keys, plus the other days the screenshot shows TDM for. */
+export function tdmMatchesOn(rows: CareerRow[], day: string) {
+  const keys = new Set<string>();
+  const other = new Set<string>();
+  rows.forEach((r, i) => {
+    if (!isTdm(r)) return;
+    const d = rowDate(r.date, day);
+    if (!d) return;
+    if (d === day) keys.add(`${d} ${r.time.replace(/\s+/g, '') || `#${i}`}`);
+    else other.add(d);
+  });
+  return { keys: [...keys], otherDays: [...other].sort().reverse() };
+}
+
+/* ------------------------------------------------------------------ team state */
+
+type TeamTdm = { on: boolean; startDate: string; receiverId: Types.ObjectId | null; upi: string; base: number; minMatches: number };
+type Who = { _id: Types.ObjectId; email?: string | null; createdAt?: Date | null; status?: string | null };
+
+export async function teamDeal(teamId: Types.ObjectId | string): Promise<TeamTdm> {
+  const t = await Team.findById(teamId).select('tdm').lean();
+  const d = (t?.tdm ?? {}) as Partial<TeamTdm>;
+  return {
+    on: Boolean(d.on), startDate: d.startDate ?? '', receiverId: d.receiverId ?? null,
+    upi: d.upi || DEFAULT_TDM_UPI, base: d.base || 10, minMatches: d.minMatches || 2,
+  };
+}
+
+/** The admin doesn't play the deal and the receiver doesn't pay himself. */
+export const finesApply = (deal: TeamTdm, u: Who) => !isAdmin(u) && String(u._id) !== String(deal.receiverId ?? '') && u.status !== 'pending';
+export const playsDeal = (u: Who) => !isAdmin(u) && u.status !== 'pending';
+
+/** First day that counts for this player: the deal's start, or the day they joined if later. */
+function firstDay(deal: TeamTdm, u: Who) {
+  const joined = u.createdAt ? todayIST(new Date(u.createdAt)) : '';
+  return deal.startDate && joined > deal.startDate ? joined : deal.startDate;
+}
+
+/** Make the fines for every missed day up to yesterday. Safe to call often (unique index, nothing twice). */
+export async function syncFines(teamId: Types.ObjectId | string, u: Who, deal: TeamTdm, today = todayIST()) {
+  if (!deal.on || !deal.startDate || !finesApply(deal, u)) return { streak: 0 };
+  const from = firstDay(deal, u);
+  const [done, fines] = await Promise.all([
+    TdmDay.find({ teamId, userId: u._id, date: { $gte: from, $lt: today }, done: true }).distinct('date'),
+    TdmFine.find({ teamId, userId: u._id, date: { $gte: from, $lt: today } }).distinct('date'),
+  ]);
+  const { make, streak } = finesToMake({ from, until: today, done: new Set(done as string[]), existing: new Set(fines as string[]), base: deal.base });
+  if (make.length) {
+    await TdmFine.insertMany(make.map((f) => ({ teamId, userId: u._id, ...f })), { ordered: false }).catch((e) => {
+      if ((e as { code?: number }).code !== 11000 && !/E11000/.test(String(e))) throw e;
+    });
+  }
+  return { streak };
+}
+
+/** Everything one player's app needs: today's proof, fines, whether the app is locked. */
+export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = todayIST()) {
+  const deal = await teamDeal(teamId);
+  const receiver = deal.receiverId ? await User.findById(deal.receiverId).select('ign avatar').lean() : null;
+  const base = {
+    on: deal.on && Boolean(deal.startDate) && deal.startDate <= today, startDate: deal.startDate, today, minMatches: deal.minMatches,
+    receiver: receiver ? { userId: String(receiver._id), ign: receiver.ign, avatar: receiver.avatar ?? '', upi: deal.upi } : { userId: '', ign: 'Receiver', avatar: '', upi: deal.upi },
+  };
+  if (!base.on || !playsDeal(u)) return { ...base, plays: false, paysFines: false, day: null, streak: 0, todayFine: 0, owed: [], owedTotal: 0, pending: null, lastRejected: false, blocked: false };
+  const { streak } = await syncFines(teamId, u, deal, today);
+  const [day, fines, pending, last] = await Promise.all([
+    TdmDay.findOne({ teamId, userId: u._id, date: today }).select('matches done').lean(),
+    TdmFine.find({ teamId, userId: u._id, status: 'owed' }).sort({ date: 1 }).lean(),
+    TdmPayment.findOne({ teamId, userId: u._id, status: 'pending' }).select('amount dates createdAt').lean(),
+    TdmPayment.findOne({ teamId, userId: u._id }).sort({ createdAt: -1 }).select('status').lean(),
+  ]);
+  const owed = fines.map((f) => ({ date: f.date, streak: f.streak, amount: f.amount }));
+  const paysFines = finesApply(deal, u);
+  return {
+    ...base, plays: true, paysFines,
+    day: { matches: day?.matches ?? 0, done: Boolean(day?.done) },
+    streak,
+    /** What skipping today would cost. */
+    todayFine: paysFines && !day?.done ? fineAmount(deal.base, streak + 1) : 0,
+    owed, owedTotal: owed.reduce((s, f) => s + f.amount, 0),
+    pending: pending ? { amount: pending.amount, dates: pending.dates, at: pending.createdAt } : null,
+    lastRejected: last?.status === 'rejected',
+    /** Locked out until a missed day before today is paid (a screenshot sent counts until it's rejected). */
+    blocked: paysFines && owed.some((f) => f.date < today),
+  };
+}
+
+/* ------------------------------------------------------------------ reminders */
+
+const shortIgn = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
+
+/** IST clock as HH:MM. */
+const istClock = (now: Date) => new Date(now.getTime() + 330 * 60_000).toISOString().slice(11, 16);
+
+/**
+ * 9 PM and 11 PM: players who haven't proved today's TDM get a nudge. 10 AM: players with an unpaid fine get
+ * the amount. Each reminder goes once per day (an AppFlag records it), however often the loop runs.
+ */
+export async function runTdmReminders(now = new Date()) {
+  const clock = istClock(now);
+  const slot = clock >= '23:00' ? 'late' : clock >= '21:00' ? 'evening' : clock >= '10:00' && clock < '12:00' ? 'pay' : null;
+  if (!slot) return;
+  const today = todayIST(now);
+  const teams = await Team.find({ 'tdm.on': true }).select('_id').lean();
+  for (const t of teams) {
+    const key = `tdm-remind:${t._id}:${today}:${slot}`;
+    const taken = await AppFlag.updateOne({ key }, { $setOnInsert: { key, value: now.toISOString() } }, { upsert: true }).catch(() => null);
+    if (!taken?.upsertedCount) continue;
+    const deal = await teamDeal(t._id);
+    if (!deal.startDate || deal.startDate > today) continue;
+    const players = (await User.find({ teamId: t._id, status: { $ne: 'pending' } }).select('ign email status createdAt').lean()).filter(playsDeal);
+    if (slot === 'pay') {
+      for (const p of players) {
+        if (!finesApply(deal, p)) continue;
+        await syncFines(t._id, p, deal, today);
+        const owed = await TdmFine.find({ teamId: t._id, userId: p._id, status: 'owed', date: { $lt: today } }).select('amount').lean();
+        const total = owed.reduce((s, f) => s + f.amount, 0);
+        if (total) void notifyPeople([String(p._id)], { title: `Pay ₹${total} for missed TDM`, body: 'SquadSync stays locked until you pay and send the screenshot.', url: '/', tag: `tdm-pay-${today}`, kind: 'tdm', button: 'Pay now' });
+      }
+      continue;
+    }
+    const done = new Set((await TdmDay.find({ teamId: t._id, date: today, done: true }).distinct('userId')).map(String));
+    const left = players.filter((p) => !done.has(String(p._id)));
+    if (!left.length) continue;
+    void notifyPeople(left.map((p) => String(p._id)), {
+      title: slot === 'late' ? 'Last call: TDM before midnight' : 'TDM today?',
+      body: `Play ${deal.minMatches} TDM matches and send the Career Results screenshot${slot === 'late' ? ', or the fine starts at midnight' : ''}.`,
+      url: '/', tag: `tdm-remind-${today}`, kind: 'tdm', button: 'Send screenshot',
+    });
+    console.log(`[tdm] ${slot} reminder → ${left.map((p) => shortIgn(p.ign)).join(', ')}`);
+  }
+}
+
+export function startTdmLoop(everyMs = 60_000) {
+  const tick = () => { runTdmReminders().catch((e) => console.warn('[tdm] reminder failed:', (e as Error).message)); };
+  const timer = setInterval(tick, everyMs);
+  timer.unref?.();
+  tick();
+  return () => clearInterval(timer);
+}
+

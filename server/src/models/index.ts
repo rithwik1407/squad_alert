@@ -20,3 +20,4 @@ export * from './ChallengeRun.js';
 export * from './ScheduleDraft.js';
 export * from './AppFlag.js';
 export * from './DayAvailability.js';
+export * from './Tdm.js';

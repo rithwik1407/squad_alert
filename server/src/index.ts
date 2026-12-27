@@ -6,6 +6,7 @@ import { closeQueue, getQueue } from './scheduler/bull.js';
 import { startWorker } from './scheduler/worker.js';
 import { startCatchupLoop } from './scheduler/catchup.js';
 import { startDailySummaryLoop } from './scheduler/dailySummary.js';
+import { startTdmLoop } from './lib/tdm.js';
 import { seedTeamRare } from './seed-data.js';
 import { runStartupMigrations } from './lib/deleteMatches.js';
 import { ensurePlayerBotWebhook, ensureTelegramWebhook } from './lib/telegramWebhook.js';
@@ -66,12 +67,14 @@ async function main() {
   const stopCatchup = inline ? startCatchupLoop(getQueue(), undefined, 60_000, config.catchupGraceMin) : null;
   // Nightly Telegram team summary (runs with the worker so a split API/worker setup sends it once from the worker).
   const stopSummary = inline ? startDailySummaryLoop() : null;
+  const stopTdm = inline ? startTdmLoop() : null;
   if (inline) console.log('[api] running the alert worker in this process');
 
   const shutdown = async () => {
     server.close();
     stopCatchup?.();
     stopSummary?.();
+    stopTdm?.();
     stopInviteSweep();
     stopChallengeSweep();
     await worker?.close();
