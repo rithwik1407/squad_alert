@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import QRCode from 'qrcode';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertTriangle, Check, CheckCircle2, Clock, Copy, Crosshair, ImagePlus, IndianRupee, History, Loader2, Lock, Pause, Play, RotateCcw, Swords, X,
+  AlertTriangle, Check, CheckCircle2, Clock, Copy, Crosshair, Download, ImagePlus, IndianRupee, History, Loader2, Pause, Play, RotateCcw, Swords, X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/time';
@@ -40,12 +41,6 @@ async function fileToDataUrl(file: File, maxW: number, quality: number): Promise
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-/** UPI deep links: they open the payment app with the receiver and amount filled in. */
-function upiLinks(upi: string, name: string, amount: number, note: string) {
-  const q = new URLSearchParams({ pa: upi, pn: name, am: amount.toFixed(2), cu: 'INR', tn: note }).toString();
-  return { phonepe: `phonepe://pay?${q}`, any: `upi://pay?${q}`, gpay: `tez://upi/pay?${q}`, paytm: `paytmmp://pay?${q}` };
 }
 
 export function useTdmMe() {
@@ -122,7 +117,22 @@ function PayPanel({ s, amount, days, onSent }: { s: TdmStatus; amount: number; d
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const name = short(s.receiver.ign);
-  const links = upiLinks(s.receiver.upi, name, amount, `TDM fine ${days.map((d) => d.date.slice(5)).join(' ')}`.slice(0, 50));
+  const phone = /^(\d{10})[.@]/.exec(s.receiver.upi)?.[1] ?? '';
+  const [qr, setQr] = useState('');
+  useEffect(() => {
+    if (s.selfPay) return;
+    const link = `upi://pay?${new URLSearchParams({ pa: s.receiver.upi, pn: name, am: amount.toFixed(2), cu: 'INR', tn: 'TDM fine' }).toString()}`;
+    QRCode.toDataURL(link, { margin: 1, width: 320 }).then(setQr).catch(() => setQr(''));
+  }, [s.receiver.upi, name, amount, s.selfPay]);
+
+  async function copy(text: string, what: string) {
+    try { await navigator.clipboard.writeText(text); toast.success(`${what} copied`); return true; } catch { toast.error(`Couldn't copy. ${what}: ${text}`); return false; }
+  }
+  async function copyAndOpen() {
+    await copy(s.receiver.upi, 'UPI ID');
+    // Opens PhonePe's home (not a pay link, which PhonePe declines for personal UPI IDs).
+    window.location.href = 'phonepe://';
+  }
 
   async function send(file: File) {
     setBusy(true);
@@ -181,19 +191,27 @@ function PayPanel({ s, amount, days, onSent }: { s: TdmStatus; amount: number; d
         )}
       </div>
 
-      <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">1 · Pay with UPI</p>
-      <div className="mt-1.5 grid grid-cols-2 gap-2">
-        <a href={links.phonepe} className="btn-primary h-12 justify-center"><IndianRupee className="h-4 w-4" aria-hidden />PhonePe</a>
-        <a href={links.any} className="btn-ghost h-12 justify-center border border-white/15">Other UPI app</a>
-        <a href={links.gpay} className="btn-ghost h-11 justify-center border border-white/10 text-sm">GPay</a>
-        <a href={links.paytm} className="btn-ghost h-11 justify-center border border-white/10 text-sm">Paytm</a>
+      <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">1 · Pay ₹{amount} to {name}</p>
+      <Button className="mt-1.5 h-12 w-full justify-center" onClick={() => void copyAndOpen()} icon={<IndianRupee className="h-4 w-4" aria-hidden />}>Copy UPI ID & open PhonePe</Button>
+      <p className="mt-1 text-[12px] leading-snug text-zinc-400">In PhonePe tap <b className="text-zinc-200">To Mobile / UPI ID</b>, paste the UPI ID and pay <b className="text-white">₹{amount}</b>.</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => void copy(s.receiver.upi, 'UPI ID')}
+          className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5"><Copy className="h-4 w-4" aria-hidden />Copy UPI ID</button>
+        <button type="button" disabled={!phone} onClick={() => phone && void copy(phone, 'Number')}
+          className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-white/10 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-40"><Copy className="h-4 w-4" aria-hidden />{phone ? 'Copy number' : 'No number'}</button>
       </div>
-      <button type="button" onClick={() => { void navigator.clipboard?.writeText(s.receiver.upi).then(() => toast.success('UPI ID copied')); }}
-        className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-left text-sm text-zinc-300 hover:bg-white/5">
-        <span className="min-w-0 truncate">UPI ID <b className="font-mono text-white">{s.receiver.upi}</b></span>
-        <Copy className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
-      </button>
-      <p className="mt-1 text-[11px] text-zinc-500">If the app doesn't open with the amount, copy the UPI ID and pay ₹{amount} by hand.</p>
+      <p className="mt-1.5 break-all text-center font-mono text-xs text-zinc-400">{s.receiver.upi}</p>
+      {qr && (
+        <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3">
+          <img src={qr} alt={`QR code to pay ${name} ₹${amount}`} className="h-28 w-28 shrink-0 rounded-lg bg-white p-1.5" />
+          <div className="min-w-0 text-[12px] leading-snug text-zinc-400">
+            <p className="font-semibold text-zinc-200">Or use the QR</p>
+            <p>Save it, then in PhonePe tap <b className="text-zinc-200">Scan</b> → the gallery icon and pick it. Or scan it from another phone.</p>
+            <a href={qr} download={`pay-${name.toLowerCase()}-${amount}.png`} className="mt-1.5 inline-flex items-center gap-1 font-semibold text-ember-300"><Download className="h-3.5 w-3.5" aria-hidden />Save QR</a>
+          </div>
+        </div>
+      )}
+      <p className="mt-1.5 text-[11px] text-zinc-500">PhonePe blocks pay links from apps for safety, so pay to the UPI ID, number or QR.</p>
 
       <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-zinc-500">2 · Send the payment screenshot</p>
       <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Payment screenshot"
@@ -222,16 +240,19 @@ export function TdmGate() {
 
   const todayOwed = s?.owed.filter((f) => f.date === s.today) ?? [];
   const paidToday = Boolean(s?.pending?.dates.includes(s.today));
-  const needsAsk = Boolean(s?.on && s.plays && !s.blocked && !s.day?.done && !paidToday);
+  const hasDue = Boolean(s && s.owedTotal > 0);
+  const needsAsk = Boolean(s?.on && s.plays && !s.day?.done && !paidToday && !todayOwed.length);
+  const wantsOpen = needsAsk || hasDue;
 
   // Ask once each time the app is opened (a new tab/launch), not on every page.
   useEffect(() => {
-    if (!s || !needsAsk) return;
+    if (!s || !wantsOpen) return;
     const key = `tdm-asked-${s.today}`;
     try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* private mode */ }
-    setStep((cur) => cur ?? (todayOwed.length ? 'pay' : 'ask'));
+    // Overdue dues come first, as a warning; otherwise today's question (which shows any due too).
+    setStep((cur) => cur ?? (s.overdueTotal > 0 || !needsAsk ? 'pay' : 'ask'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s?.today, needsAsk]);
+  }, [s?.today, wantsOpen]);
 
   useEffect(() => {
     const open = (e: Event) => setStep((e as CustomEvent<Step>).detail ?? 'upload');
@@ -240,34 +261,7 @@ export function TdmGate() {
   }, []);
 
   if (!s?.on || !s.plays) return null;
-
-  if (s.blocked) {
-    const past = s.owed;
-    return (
-      <div className="fixed inset-0 z-[70] overflow-y-auto bg-ink-950/95 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="tdm-lock-h">
-        <div className="mx-auto flex min-h-full max-w-md flex-col justify-center px-5 py-10">
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-red-500/15 ring-1 ring-red-400/40">
-            <Lock className="h-6 w-6 text-red-300" aria-hidden />
-          </div>
-          <h2 id="tdm-lock-h" className="mt-4 text-center font-display text-3xl font-bold uppercase text-white">Pay to unlock</h2>
-          <p className="mt-1.5 text-center text-sm text-zinc-300">
-            You missed the daily TDM ({s.minMatches} matches). SquadSync opens again once you {s.selfPay ? 'add your fine to the fine money' : `pay ${short(s.receiver.ign)} and send the screenshot`}.
-          </p>
-          {s.lastRejected && (
-            <p className="mt-3 flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-100">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{s.selfPay ? 'The admin' : short(s.receiver.ign)} said your last payment didn't come. Pay again{s.selfPay ? '' : ' and send the new screenshot'}.
-            </p>
-          )}
-          <div className="mt-5 glass gborder p-4"><PayPanel s={s} amount={s.owedTotal} days={past} onSent={() => { if (!s.day?.done && !s.owed.some((f) => f.date === s.today)) setStep('upload'); }} /></div>
-          <details className="mt-3 glass gborder p-4">
-            <summary className="cursor-pointer text-sm font-semibold text-zinc-200">Played on those days? Send that day's screenshot</summary>
-            <p className="mt-2 text-xs text-zinc-400">If the Career Results screen shows {s.minMatches} TDM matches on a missed day, that day's fine is removed.</p>
-            <div className="mt-3"><ProofUpload minMatches={s.minMatches} /></div>
-          </details>
-        </div>
-      </div>
-    );
-  }
+  const firstPayBy = s.owed.map((f) => f.payBy ?? '').filter(Boolean).sort()[0];
 
   const close = () => setStep(null);
   async function skipToday() {
@@ -282,13 +276,22 @@ export function TdmGate() {
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ember-500/15 ring-1 ring-ember-400/40"><Crosshair className="h-5 w-5 text-ember-300" aria-hidden /></span>
           <div className="min-w-0 flex-1">
             <h2 id="tdm-h" className="font-display text-2xl font-bold uppercase leading-tight text-white">
-              {step === 'pay' ? 'Pay the TDM fine' : step === 'later' ? 'Not played yet' : step === 'upload' ? 'Send TDM proof' : 'Played TDM today?'}
+              {step === 'pay' ? (s.overdueTotal > 0 ? 'Pay your due now' : 'TDM due') : step === 'later' ? 'Not played yet' : step === 'upload' ? 'Send TDM proof' : 'Played TDM today?'}
             </h2>
             <p className="text-sm text-zinc-400">Daily deal: {s.minMatches} TDM matches{s.day && s.day.matches > 0 && !s.day.done ? ` · ${s.day.matches}/${s.minMatches} so far` : ''}</p>
           </div>
           <button type="button" onClick={close} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-lg text-zinc-400 hover:bg-white/5"><X className="h-5 w-5" aria-hidden /></button>
         </div>
 
+        {step === 'ask' && hasDue && (
+          <button type="button" onClick={() => setStep('pay')}
+            className={cn('mb-3 flex w-full items-center gap-2 rounded-xl border p-3 text-left text-sm',
+              s.overdueTotal > 0 ? 'border-red-400/50 bg-red-500/15 text-red-100' : 'border-amber-400/40 bg-amber-500/10 text-amber-100')}>
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="flex-1">You owe <b>₹{s.owedTotal}</b>{s.overdueTotal > 0 ? ` (₹${s.overdueTotal} overdue)` : firstPayBy ? `, pay by ${niceDay(firstPayBy)}` : ''}.</span>
+            <span className="font-semibold">Pay</span>
+          </button>
+        )}
         {step === 'ask' && (
           <div className="grid gap-2">
             <Button className="h-14 justify-center text-base" onClick={() => setStep('upload')} icon={<Check className="h-5 w-5" aria-hidden />}>Yes · send screenshot</Button>
@@ -309,15 +312,38 @@ export function TdmGate() {
             {s.paysFines && (
               <Option icon={<IndianRupee className="h-5 w-5 text-ember-300" aria-hidden />} busy={skipping}
                 title={`Not playing today · pay ₹${s.todayFine}`}
-                text={`${s.selfPay ? 'Add it to the fine money' : `Pay ${short(s.receiver.ign)}`} now. Miss tomorrow too and it's ₹${s.todayFine * 2}.`}
+                text={`It's added to your dues (pay now or within 4 days). Miss tomorrow too and it's ₹${s.todayFine * 2}.`}
                 onClick={() => void skipToday()} />
             )}
-            <p className="mt-1 text-center text-[11px] text-zinc-500">No proof by midnight = ₹{s.todayFine || 0} fine, and the app locks until it's paid.</p>
+            <p className="mt-1 text-center text-[11px] text-zinc-500">No proof by midnight = ₹{s.todayFine || 0} fine, to pay within 4 days.</p>
           </div>
         )}
 
         {step === 'pay' && (todayOwed.length || s.owedTotal ? (
-          <PayPanel s={s} amount={s.owedTotal} days={s.owed} onSent={() => setStep(s.day?.done || todayOwed.length ? null : 'upload')} />
+          <>
+            {s.overdueTotal > 0 ? (
+              <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-red-400/50 bg-red-500/15 p-3 text-sm text-red-100">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span><b>₹{s.overdueTotal} is overdue.</b> It wasn't paid within 4 days. Pay it now.</span>
+              </p>
+            ) : firstPayBy ? (
+              <p className="mb-3 text-sm text-zinc-300">You can pay later, by <b className="text-white">{niceDay(firstPayBy)}</b>. After that you'll get a warning every day.</p>
+            ) : null}
+            {s.lastRejected && (
+              <p className="mb-3 flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-100">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{s.selfPay ? 'The admin' : short(s.receiver.ign)} said your last payment didn't come. Pay again.
+              </p>
+            )}
+            <PayPanel s={s} amount={s.owedTotal} days={s.owed} onSent={() => setStep(s.day?.done || todayOwed.length || paidToday ? null : 'upload')} />
+            <div className="mt-3 grid gap-2">
+              {needsAsk && <Button variant="ghost" className="h-11 justify-center border border-white/10" onClick={() => setStep('ask')}>Pay later · send today's TDM first</Button>}
+              {!needsAsk && <Button variant="ghost" className="h-11 justify-center border border-white/10" onClick={close}>Pay later</Button>}
+            </div>
+            <details className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-zinc-200">Played on a missed day? Send that day's screenshot</summary>
+              <p className="mt-2 text-xs text-zinc-400">If Career Results shows {s.minMatches} TDM matches on that date, its unpaid fine is removed.</p>
+              <div className="mt-3"><ProofUpload minMatches={s.minMatches} /></div>
+            </details>
+          </>
         ) : s.pending ? (
           <p className="rounded-xl border border-sky-400/40 bg-sky-500/10 p-3 text-sm text-sky-100">₹{s.pending.amount} sent. Waiting for {s.selfPay ? 'the admin' : short(s.receiver.ign)} to confirm.</p>
         ) : <p className="text-sm text-zinc-400">Nothing to pay.</p>)}
@@ -398,7 +424,7 @@ export function TdmCard() {
                   {p.done ? `${p.matches} played` : p.matches ? `${p.matches}/${b.minMatches}` : p.paused ? 'off' : 'not yet'}
                 </span>
                 {p.paused && <span className="rounded bg-white/10 px-1.5 text-[10px] font-semibold uppercase text-zinc-300">paused</span>}
-                {p.owed > 0 && !p.paying && !p.paused && <span className="rounded bg-red-500/15 px-1.5 font-mono text-[10px] text-red-300">₹{p.owed} due</span>}
+                {p.owed > 0 && !p.paying && !p.paused && <span className={cn('rounded px-1.5 font-mono text-[10px]', p.overdue ? 'bg-red-500/25 font-bold text-red-200' : 'bg-amber-500/15 text-amber-300')}>₹{p.owed} {p.overdue ? 'overdue' : 'due'}</span>}
                 {p.paying && <span className="rounded bg-sky-500/15 px-1.5 font-mono text-[10px] text-sky-300">paid · checking</span>}
                 {p.receiver && !p.owed && !p.paying && !p.paused && <span className="rounded bg-ember-500/15 px-1.5 text-[10px] font-semibold uppercase text-ember-300">gets fines</span>}
               </button>
@@ -407,13 +433,18 @@ export function TdmCard() {
         })}
       </ul>
 
-      {s?.plays && !s.day?.done && (
+      {s?.plays && (!s.day?.done || s.owedTotal > 0) && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <Button className="h-12 justify-center" onClick={() => openTdm('upload')} icon={<ImagePlus className="h-4 w-4" aria-hidden />}>
-            {s.day?.matches ? `Send more · ${s.day.matches}/${s.minMatches}` : 'Send TDM screenshot'}
-          </Button>
+          {!s.day?.done && (
+            <Button className="h-12 justify-center" onClick={() => openTdm('upload')} icon={<ImagePlus className="h-4 w-4" aria-hidden />}>
+              {s.day?.matches ? `Send more · ${s.day.matches}/${s.minMatches}` : 'Send TDM screenshot'}
+            </Button>
+          )}
           {s.owedTotal > 0 && (
-            <Button variant="ghost" className="h-12 justify-center border border-white/15" onClick={() => openTdm('pay')} icon={<IndianRupee className="h-4 w-4" aria-hidden />}>Pay ₹{s.owedTotal}</Button>
+            <Button variant="ghost" onClick={() => openTdm('pay')} icon={<IndianRupee className="h-4 w-4" aria-hidden />}
+              className={cn('h-12 justify-center border', s.overdueTotal > 0 ? 'border-red-400/50 bg-red-500/10 text-red-100' : 'border-white/15')}>
+              {s.overdueTotal > 0 ? `Overdue · pay ₹${s.owedTotal}` : `Pay due ₹${s.owedTotal}`}
+            </Button>
           )}
         </div>
       )}
