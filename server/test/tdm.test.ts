@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, fineAmount, finesToMake, isTdm, pausedOn, rowDate, tdmMatchesByDay, tdmMatchesOn, toCareerRows } from '../src/lib/tdm.js';
+import { addDays, fineAmount, finesToMake, isOverdue, isTdm, payBy, pausedOn, rowDate, tdmMatchesByDay, tdmMatchesOn, toCareerRows } from '../src/lib/tdm.js';
 
 describe('TDM fines', () => {
   it('doubles for each missed day in a row', () => {
@@ -26,6 +26,14 @@ describe('TDM fines', () => {
   it('makes nothing before the start or for today', () => {
     expect(finesToMake({ from: '2026-12-28', until: '2026-12-28', done: new Set(), existing: new Set(), base: 10 }).make).toEqual([]);
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+  });
+});
+
+describe('paying later', () => {
+  it('gives 4 days to pay, then the due is overdue', () => {
+    expect(payBy('2026-12-25')).toBe('2026-12-29');
+    expect(isOverdue('2026-12-25', '2026-12-29')).toBe(false);
+    expect(isOverdue('2026-12-25', '2026-12-30')).toBe(true);
   });
 });
 

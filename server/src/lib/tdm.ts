@@ -9,6 +9,12 @@ import { notifyPeople } from './notifyPeople.js';
 
 export const DEFAULT_TDM_UPI = '9666243431.wallet@phonepe';
 
+/** A missed day's fine can be paid later: this many days, then the player is warned every day until it's paid. */
+export const GRACE_DAYS = 4;
+/** Last day to pay the fine for a missed day d. */
+export const payBy = (d: string) => addDays(d, GRACE_DAYS);
+export const isOverdue = (d: string, today: string) => today > payBy(d);
+
 /** YYYY-MM-DD plus n days. */
 export function addDays(date: string, n: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -211,7 +217,7 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
     on: deal.on && Boolean(deal.startDate) && deal.startDate <= today, startDate: deal.startDate, today, minMatches: deal.minMatches,
     receiver: receiver ? { userId: String(receiver._id), ign: receiver.ign, avatar: receiver.avatar ?? '', upi: deal.upi } : { userId: '', ign: 'Receiver', avatar: '', upi: deal.upi },
   };
-  const off = { ...base, plays: false, paused: false, paysFines: false, selfPay: false, day: null, streak: 0, todayFine: 0, owed: [], owedTotal: 0, pending: null, lastRejected: false, blocked: false };
+  const off = { ...base, plays: false, paused: false, paysFines: false, selfPay: false, day: null, streak: 0, todayFine: 0, owed: [], owedTotal: 0, overdueTotal: 0, pending: null, lastRejected: false, blocked: false };
   if (!base.on || !playsDeal(u)) return off;
   // Paused by the admin: no questions, no fines, no lock.
   if (pausedOn(await playerControl(teamId, u._id), today)) return { ...off, paused: true };
@@ -222,7 +228,7 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
     TdmPayment.findOne({ teamId, userId: u._id, status: 'pending' }).select('amount dates createdAt').lean(),
     TdmPayment.findOne({ teamId, userId: u._id }).sort({ createdAt: -1 }).select('status').lean(),
   ]);
-  const owed = fines.map((f) => ({ date: f.date, streak: f.streak, amount: f.amount }));
+  const owed = fines.map((f) => ({ date: f.date, streak: f.streak, amount: f.amount, payBy: payBy(f.date), overdue: isOverdue(f.date, today) }));
   const paysFines = finesApply(deal, u);
   return {
     ...base, plays: true, paused: false, paysFines,
@@ -233,16 +239,20 @@ export async function myStatus(teamId: Types.ObjectId | string, u: Who, today = 
     /** What skipping today would cost. */
     todayFine: paysFines && !day?.done ? fineAmount(playerBase, streak + 1) : 0,
     owed, owedTotal: owed.reduce((s, f) => s + f.amount, 0),
+    /** Dues not paid within GRACE_DAYS: the app warns and notifies every day. */
+    overdueTotal: owed.filter((f) => f.overdue).reduce((s, f) => s + f.amount, 0),
     pending: pending ? { amount: pending.amount, dates: pending.dates, at: pending.createdAt } : null,
     lastRejected: last?.status === 'rejected',
-    /** Locked out until a missed day before today is paid (a screenshot sent counts until it's rejected). */
-    blocked: paysFines && owed.some((f) => f.date < today),
+    /** The app no longer locks: dues can be paid later, with a warning once they're overdue. */
+    blocked: false,
   };
 }
 
 /* ------------------------------------------------------------------ reminders */
 
 const shortIgn = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
+
+const dayMonth = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** IST clock as HH:MM. */
 const istClock = (now: Date) => new Date(now.getTime() + 330 * 60_000).toISOString().slice(11, 16);
@@ -267,12 +277,30 @@ export async function runTdmReminders(now = new Date()) {
     const players = (await User.find({ teamId: t._id, status: { $ne: 'pending' } }).select('ign email status createdAt').lean())
       .filter((p) => playsDeal(p) && !paused.has(String(p._id)));
     if (slot === 'pay') {
+      const receiverName = deal.receiverId ? shortIgn((await User.findById(deal.receiverId).select('ign').lean())?.ign ?? 'the receiver') : 'the receiver';
       for (const p of players) {
         if (!finesApply(deal, p)) continue;
         await syncFines(t._id, p, deal, today);
-        const owed = await TdmFine.find({ teamId: t._id, userId: p._id, status: 'owed', date: { $lt: today } }).select('amount').lean();
-        const total = owed.reduce((s, f) => s + f.amount, 0);
-        if (total) void notifyPeople([String(p._id)], { title: `Pay ₹${total} for missed TDM`, body: 'SquadSync stays locked until you pay and send the screenshot.', url: '/', tag: `tdm-pay-${today}`, kind: 'tdm', button: 'Pay now' });
+        const owed = await TdmFine.find({ teamId: t._id, userId: p._id, status: 'owed', date: { $lt: today } }).select('date amount').lean();
+        const total = owed.reduce((sum, f) => sum + f.amount, 0);
+        if (!total) continue;
+        const late = owed.filter((f) => isOverdue(f.date, today));
+        const self = isReceiver(deal, p);
+        const fresh = owed.some((f) => f.date === addDays(today, -1));
+        if (late.length) {
+          // Not paid within the grace days: warn every morning until it's paid.
+          void notifyPeople([String(p._id)], {
+            title: `⚠️ Pay your TDM due: ₹${total}`,
+            body: `₹${late.reduce((sum, f) => sum + f.amount, 0)} is overdue (not paid within ${GRACE_DAYS} days). ${self ? 'Add it to the fine money' : `Pay ${receiverName}`} today.`,
+            url: '/', tag: `tdm-pay-${today}`, kind: 'tdm', button: 'Pay now',
+          });
+        } else if (fresh) {
+          void notifyPeople([String(p._id)], {
+            title: `You owe ₹${total} for missed TDM`,
+            body: `${self ? 'Add it to the fine money' : `Pay ${receiverName}`} within ${GRACE_DAYS} days, by ${dayMonth(owed.map((f) => payBy(f.date)).sort()[0])}.`,
+            url: '/', tag: `tdm-pay-${today}`, kind: 'tdm', button: 'Pay now',
+          });
+        }
       }
       continue;
     }

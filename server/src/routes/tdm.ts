@@ -10,7 +10,7 @@ import { touchTeam } from '../lib/liveSync.js';
 import { scorecardReaderReady } from '../lib/scorecard.js';
 import { getScorecardJob, startScorecardJob } from '../lib/scorecardJobs.js';
 import {
-  DEFAULT_TDM_UPI, fineAmount, finesApply, isReceiver, myStatus, pausedOn, playerControl, playsDeal, readCareerResults, syncFines, tdmMatchesByDay, teamDeal,
+  DEFAULT_TDM_UPI, fineAmount, finesApply, isOverdue, isReceiver, myStatus, pausedOn, playerControl, playsDeal, readCareerResults, syncFines, tdmMatchesByDay, teamDeal,
 } from '../lib/tdm.js';
 
 /** The daily TDM deal: proof screenshots, fines, UPI payments and the receiver's approvals. */
@@ -73,8 +73,6 @@ tdmRouter.post('/proof', ah(async (req, res) => {
         { upsert: true },
       );
     }
-    // Played after all: an unpaid "skip today" fine goes away.
-    if (done) await TdmFine.deleteOne({ teamId, userId: user._id, date: today, status: 'owed' });
     await touchTeam(teamId);
     let message: string;
     if (done) message = `${all.length} TDM matches today. You're done for today!`;
@@ -149,11 +147,17 @@ tdmRouter.get('/board', ah(async (req, res) => {
   const controls = new Map((await TdmPlayer.find({ teamId }).lean()).map((c) => [String(c.userId), c]));
   const [days, owed, pending] = await Promise.all([
     TdmDay.find({ teamId, date: today }).select('userId matches done image').lean(),
-    TdmFine.aggregate<{ _id: unknown; total: number }>([{ $match: { teamId, status: 'owed' } }, { $group: { _id: '$userId', total: { $sum: '$amount' } } }]),
+    TdmFine.find({ teamId, status: 'owed' }).select('userId date amount').lean(),
     TdmPayment.find({ teamId, status: 'pending' }).select('userId').lean(),
   ]);
   const dayOf = new Map(days.map((d) => [String(d.userId), d]));
-  const owedOf = new Map(owed.map((o) => [String(o._id), o.total]));
+  const owedOf = new Map<string, number>();
+  const lateOf = new Set<string>();
+  for (const f of owed) {
+    const id = String(f.userId);
+    owedOf.set(id, (owedOf.get(id) ?? 0) + f.amount);
+    if (isOverdue(f.date, today)) lateOf.add(id);
+  }
   const pendingOf = new Set(pending.map((p) => String(p.userId)));
   res.json({
     on: deal.on && Boolean(deal.startDate) && deal.startDate <= today, startDate: deal.startDate, today, minMatches: deal.minMatches,
@@ -163,7 +167,7 @@ tdmRouter.get('/board', ah(async (req, res) => {
       return {
         userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', matches: d?.matches ?? 0, done: Boolean(d?.done), hasImage: Boolean(d?.image),
         owed: owedOf.get(String(p._id)) ?? 0, paying: pendingOf.has(String(p._id)), receiver: String(p._id) === String(deal.receiverId ?? ''),
-        paused: Boolean(controls.get(String(p._id))?.pausedFrom),
+        paused: Boolean(controls.get(String(p._id))?.pausedFrom), overdue: lateOf.has(String(p._id)),
       };
     }),
   });

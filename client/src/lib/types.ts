@@ -463,18 +463,18 @@ export interface DayBoard {
 
 /** The daily TDM deal (server routes/tdm.ts). */
 export interface TdmReceiver { userId: string; ign: string; avatar: string; upi: string }
-export interface TdmFineDay { date: string; streak: number; amount: number }
+export interface TdmFineDay { date: string; streak: number; amount: number; payBy?: string; overdue?: boolean }
 export interface TdmStatus {
   on: boolean; startDate: string; today: string; minMatches: number; receiver: TdmReceiver;
   plays: boolean; paused: boolean; paysFines: boolean; selfPay: boolean;
   day: { matches: number; done: boolean } | null;
   streak: number; todayFine: number;
-  owed: TdmFineDay[]; owedTotal: number;
+  owed: TdmFineDay[]; owedTotal: number; overdueTotal: number;
   pending: { amount: number; dates: string[]; at: string } | null;
   lastRejected: boolean; blocked: boolean;
 }
 export interface TdmProofResult { matches: number; added: number; done: boolean; needed: number; otherDays: string[]; pastDone: string[]; message: string }
-export interface TdmBoardPlayer { userId: string; ign: string; avatar: string; matches: number; done: boolean; hasImage: boolean; owed: number; paying: boolean; receiver: boolean; paused: boolean }
+export interface TdmBoardPlayer { userId: string; ign: string; avatar: string; matches: number; done: boolean; hasImage: boolean; owed: number; paying: boolean; receiver: boolean; paused: boolean; overdue: boolean }
 export interface TdmBoard { on: boolean; startDate: string; today: string; minMatches: number; receiverId: string; players: TdmBoardPlayer[] }
 export interface TdmPaymentItem { id: string; userId: string; ign: string; avatar: string; amount: number; dates: string[]; status: 'pending' | 'ok' | 'rejected'; at: string; reviewedAt: string | null; image?: string }
 export interface TdmPlayerState { userId: string; ign: string; avatar: string; base: number; paused: boolean; pausedFrom: string; owed: number; streak: number; paying: boolean; receiver: boolean }
