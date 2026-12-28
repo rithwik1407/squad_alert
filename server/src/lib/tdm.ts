@@ -196,10 +196,13 @@ export async function syncFines(teamId: Types.ObjectId | string, u: Who, deal: T
   const base = ctl?.base || deal.base;
   const first = firstDay(deal, u);
   const from = ctl?.countFrom && ctl.countFrom > first ? ctl.countFrom : first;
-  const [done, fines] = await Promise.all([
-    TdmDay.find({ teamId, userId: u._id, date: { $gte: from, $lt: today }, done: true }).distinct('date'),
+  const [doneUpToToday, fines] = await Promise.all([
+    TdmDay.find({ teamId, userId: u._id, date: { $gte: from, $lte: today }, done: true }).distinct('date') as Promise<string[]>,
     TdmFine.find({ teamId, userId: u._id, date: { $gte: from, $lt: today } }).distinct('date'),
   ]);
+  // A day that was played and proved has no due, even if "not playing today" was tapped first (unless already paid).
+  if (doneUpToToday.length) await TdmFine.deleteMany({ teamId, userId: u._id, status: 'owed', date: { $in: doneUpToToday } });
+  const done = doneUpToToday.filter((d) => d < today);
   const { make, streak } = finesToMake({ from, until: today, done: new Set(done as string[]), existing: new Set(fines as string[]), base, paused: (d) => pausedOn(ctl, d) });
   if (make.length) {
     await TdmFine.insertMany(make.map((f) => ({ teamId, userId: u._id, ...f })), { ordered: false }).catch((e) => {
