@@ -73,9 +73,11 @@ tdmRouter.post('/proof', ah(async (req, res) => {
         { upsert: true },
       );
     }
+    // Played after all: today's unpaid "not playing today" due goes away.
+    const cleared = done ? (await TdmFine.findOneAndDelete({ teamId, userId: user._id, date: today, status: 'owed' }))?.amount ?? 0 : 0;
     await touchTeam(teamId);
     let message: string;
-    if (done) message = `${all.length} TDM matches today. You're done for today!`;
+    if (done) message = `${all.length} TDM matches today. You're done for today!${cleared ? ` Today's ₹${cleared} due is removed.` : ''}`;
     else if (all.length > 0) message = `Only ${all.length} TDM match${all.length > 1 ? 'es' : ''} today. Play ${deal.minMatches - all.length} more and send a new screenshot.`;
     else if (pastDone.length) message = `${pastDone.map(niceDay).join(', ')} counted ✓. Now play today's TDM and send today's screenshot.`;
     else if (otherDays.length) message = `No TDM from today in this screenshot (it shows ${otherDays.slice(0, 2).map(niceDay).join(', ')}). Play today and send a new one.`;
