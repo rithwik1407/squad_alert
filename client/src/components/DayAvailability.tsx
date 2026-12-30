@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { CalendarCheck, Check, Clock, Flame, HelpCircle, Lock, Moon, RotateCcw, Send, X } from 'lucide-react';
+import { CalendarCheck, Check, ChevronDown, Clock, Flame, HelpCircle, Lock, Moon, RotateCcw, Send, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { DayChoice } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -80,7 +80,8 @@ export function useAnsweredToday() {
   return q.data ? Boolean(q.data.mine) : true;
 }
 
-export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer?: boolean; className?: string }) {
+export function DayAvailabilityCard({ canAnswer = true, className, compact = false }: { canAnswer?: boolean; className?: string; compact?: boolean }) {
+  const [showTeam, setShowTeam] = useState(!compact);
   const qc = useQueryClient();
   const toast = useToast();
   const today = useDayBoard();
@@ -228,8 +229,15 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
         </>
       )}
 
-      {/* Team board */}
-      <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-3">
+      {/* Team board (on a player's Home it opens on tap, to keep Home short) */}
+      {compact && (
+        <button type="button" onClick={() => setShowTeam((v) => !v)} aria-expanded={showTeam}
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200">
+          {showTeam ? 'Hide team answers' : "See the team's answers"}
+          <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-200', showTeam && 'rotate-180')} aria-hidden />
+        </button>
+      )}
+      {showTeam && <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-3">
         {groups.filter((g) => g.people.length > 0).map(({ c, people }) => {
           const o = CHOICES[c]; const I = o.icon;
           return (
@@ -283,7 +291,7 @@ export function DayAvailabilityCard({ canAnswer = true, className }: { canAnswer
             </ul>
           </div>
         )}
-      </div>
+      </div>}
     </section>
   );
 }

@@ -80,6 +80,8 @@ export interface VisionTask<T> {
   isFinal: (e: unknown) => boolean;
   /** What the admin can do instead, ending the error messages, e.g. "type the numbers in". */
   manual: string;
+  /** Ask every reader at once and take the first good answer (small, time-critical reads like TDM proofs). */
+  race?: boolean;
 }
 
 export interface ScorecardRead { rows: ScorecardRow[]; placement: number | null }
@@ -140,6 +142,7 @@ export async function readImage<T>(dataUrl: string, task: VisionTask<T>): Promis
   if (config.anthropicApiKey) readers.push({ name: 'Claude', run: () => askClaude(task, m[1] as Media, m[2]) });
 
   const problems: string[] = [];
+  if (task.race && readers.length > 1) return raceReaders(readers, task, deadline);
   for (let i = 0; i < readers.length; i++) {
     const left = deadline - Date.now();
     if (left < 8_000) break;
@@ -157,6 +160,43 @@ export async function readImage<T>(dataUrl: string, task: VisionTask<T>): Promis
     }
   }
   throw badRequest(`All screenshot readers are busy or out of free uses right now (${problems.join('; ') || 'out of time'}). Try again in a few minutes, or ${task.manual}.`);
+}
+
+/** All readers at once: the first that parses wins; a final answer ("not that kind of image") also ends it. */
+export function raceReaders<T>(readers: { name: string; run: (until: number) => Promise<string> }[], task: VisionTask<T>, deadline: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let left = readers.length;
+    let settled = false;
+    const problems: string[] = [];
+    for (const r of readers) {
+      r.run(deadline)
+        .then((text) => {
+          if (settled) return;
+          try {
+            const out = task.parse(text);
+            settled = true;
+            console.log(`[scorecard] ${r.name} answered first`);
+            resolve(out);
+          } catch (e) {
+            if (task.isFinal(e)) { settled = true; reject(e); return; }
+            throw e;
+          }
+        })
+        .catch((e) => {
+          if (settled) return;
+          if (task.isFinal(e)) { settled = true; reject(e); return; }
+          problems.push(`${r.name}: ${(e as Error).message}`);
+          console.warn(`[scorecard] ${r.name} could not read it: ${(e as Error).message}`);
+        })
+        .finally(() => {
+          left -= 1;
+          if (!left && !settled) {
+            settled = true;
+            reject(badRequest(`All screenshot readers are busy or out of free uses right now (${problems.join('; ') || 'out of time'}). Try again in a few minutes, or ${task.manual}.`));
+          }
+        });
+    }
+  });
 }
 
 async function askClaude<T>(task: VisionTask<T>, media: Media, data: string): Promise<string> {

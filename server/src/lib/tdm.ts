@@ -101,6 +101,8 @@ export function toCareerRows(text: string): CareerRow[] {
 const TASK: VisionTask<CareerRow[]> = {
   prompt: PROMPT, jsonHint: JSON_HINT, schema: SCHEMA, geminiSchema: GEMINI_SCHEMA,
   parse: toCareerRows, isFinal: (e) => e instanceof NotCareerScreenError, manual: 'try again in a minute',
+  // A player is waiting on this: ask every reader at once.
+  race: true,
 };
 
 export function readCareerResults(dataUrl: string): Promise<CareerRow[]> {

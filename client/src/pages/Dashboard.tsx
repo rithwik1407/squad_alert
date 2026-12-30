@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
-import { BellRing, CalendarPlus, Check, ChevronRight, Inbox, Send, Swords, Target, Trophy } from 'lucide-react';
-import { useInbox } from '@/lib/useInbox';
+import { motion } from 'framer-motion';
+import { BellRing, CalendarPlus, Check, ChevronRight, Send, Swords, Target, Trophy } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { isTodayIST, timeIST, ago } from '@/lib/time';
+import { isTodayIST, timeIST } from '@/lib/time';
 import { item, spring } from '@/lib/motion';
 import { PickChip } from '@/components/PickChip';
 import { useSquadSelection, SQUAD_SIZE } from '@/lib/useSquad';
@@ -17,7 +16,6 @@ import { Avatar, Button, Card, Skeleton, cx } from '@/components/ui';
 import { StatTile } from '@/components/StatsCharts';
 import { EmptyState } from '@/components/EmptyState';
 import { useToast } from '@/components/Toast';
-import { CheckinBoard } from '@/components/CheckinBoard';
 import { WHATSAPP_ENABLED } from '@/lib/features';
 import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
 import { DayAvailabilityCard, useAnsweredToday, useAvailGuard } from '@/components/DayAvailability';
@@ -86,7 +84,7 @@ function CaptainDashboard() {
       <GreetingBar name={user?.ign ?? 'Admin'} avatar={user?.avatar} action={
         <Link to="/matches/new" className="btn-primary hidden sm:inline-flex"><CalendarPlus className="h-4 w-4" aria-hidden />Schedule</Link>
       } />
-      <div className="space-y-7">
+      <div className="space-y-5 sm:space-y-7">
         <BotDraftsCard />
         <SoundRequestsCard />
         <TdmPaymentsCard />
@@ -193,8 +191,6 @@ function PlayerDashboard() {
   const { user, team } = useAuth();
   const qc = useQueryClient();
   const q = useUpcoming();
-  const inboxQ = useInbox();
-  const inbox = { isLoading: inboxQ.isLoading, data: inboxQ.data?.items };
   const stats = useQuery({ queryKey: ['mystats'], queryFn: api.myStats });
   // A live classic invite jumps to the top of Home until it runs out.
   const invitesLive = useHasLiveInvite();
@@ -208,7 +204,7 @@ function PlayerDashboard() {
     <div>
       <CrestBanner team={team?.name} />
       <GreetingBar name={user?.ign ?? ''} avatar={user?.avatar} />
-      <div className="flex flex-col gap-7">
+      <div className="flex flex-col gap-5 sm:gap-7">
         <TdmPaymentsCard />
         {!user?.pushEnabled && !user?.telegramLinked && !(WHATSAPP_ENABLED && user?.whatsappLinked) && (
           <Link to="/settings" className="group flex items-center gap-3 rounded-2xl border border-ember-400/30 bg-ember-500/10 p-3.5 text-sm text-ember-100">
@@ -217,12 +213,9 @@ function PlayerDashboard() {
             <span className="font-semibold text-ember-300 transition-transform group-hover:translate-x-0.5">Enable</span>
           </Link>
         )}
-        {/* Classic invites sit up here only when no scrims are scheduled (a live invite jumps to the top); with scrims they go to the bottom. */}
-        {!matches.length && <motion.div layout className={invitesLive ? 'order-first' : undefined}><PlayClassicCard /></motion.div>}
+        {/* Classic invites: only while one is live, right at the top. */}
+        {invitesLive && <motion.div layout className="order-first"><PlayClassicCard /></motion.div>}
         {/* Daily scrim availability: right at the top until today is answered, then below the stats. */}
-        {!answeredToday && <DayAvailabilityCard />}
-        <TdmCard />
-
         {q.isLoading ? <Skeleton className="h-[26rem] rounded-[1.4rem]" /> : next ? (
           <NextDrop m={next} members={team?.members ?? []} onZero={() => qc.invalidateQueries({ queryKey: ['matches'] })}>
             <div className="w-full"><PlayerStatus m={next} /><div className="flex flex-wrap gap-2"><HeroActions m={next} /></div></div>
@@ -230,6 +223,8 @@ function PlayerDashboard() {
         ) : (
           <Card><EmptyState title="No matches scheduled" text="When the admin schedules a scrim it shows up here. If you're picked, you'll get pinged before it starts." /></Card>
         )}
+        {!answeredToday && <DayAvailabilityCard compact />}
+        <TdmCard />
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Link to="/stats?show=played" aria-label="Matches you played: open the list" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember-400/70">
@@ -240,40 +235,8 @@ function PlayerDashboard() {
           <StatTile label="Attendance" value={stats.data?.totals.attendanceOf ? stats.data.totals.attended ?? 0 : null} of={stats.data?.totals.attendanceOf} icon={<Check className="h-3.5 w-3.5" aria-hidden />} />
         </div>
 
-        {answeredToday && <DayAvailabilityCard />}
-        {matches.length === 0 && <CheckinBoard />}
         <MatchRail title="Upcoming" matches={others} empty="No other matches yet." />
         <ChallengeHomeCard />
-
-        <section aria-labelledby="inbox-h" className="min-w-0">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 id="inbox-h" className="text-xl font-bold uppercase text-white">Inbox</h2>
-            <Link to="/notifications" className="text-xs font-semibold text-ember-400 hover:text-ember-300">See all</Link>
-          </div>
-          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-900/70">
-            {inbox.isLoading ? <div className="space-y-2 p-4"><Skeleton className="h-12" /><Skeleton className="h-12" /></div> :
-              inbox.data?.length ? (
-                <ul className="divide-y divide-white/5">
-                  <AnimatePresence initial={false}>
-                    {inbox.data.slice(0, 5).map((n, i) => (
-                      <motion.li key={n.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0, transition: { delay: i * 0.04, duration: 0.3, ease: [0.22, 1, 0.36, 1] } }}
-                        exit={{ opacity: 0, height: 0, transition: { duration: 0.2 } }}>
-                        <Link to={n.url} className="flex gap-3 p-4 hover:bg-white/[0.03]">
-                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-ember-500/10"><Inbox className="h-4 w-4 text-ember-400" aria-hidden /></span>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-white">{n.title}</p>
-                            <p className="truncate text-xs text-zinc-400">{n.body}</p>
-                          </div>
-                          <span className="shrink-0 text-[11px] text-zinc-500">{ago(n.createdAt)}</span>
-                        </Link>
-                      </motion.li>
-                    ))}
-                  </AnimatePresence>
-                </ul>
-              ) : <p className="p-4 text-sm text-zinc-400">No alerts yet.</p>}
-          </div>
-        </section>
-        {matches.length > 0 && <PlayClassicCard />}
       </div>
     </div>
   );
