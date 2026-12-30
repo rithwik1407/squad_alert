@@ -14,6 +14,8 @@ export const GRACE_DAYS = 4;
 /** Last day to pay the fine for a missed day d. */
 export const payBy = (d: string) => addDays(d, GRACE_DAYS);
 export const isOverdue = (d: string, today: string) => today > payBy(d);
+/** Days of TDM screenshots kept in the database. */
+export const SHOT_DAYS = 60;
 
 /** YYYY-MM-DD plus n days. */
 export function addDays(date: string, n: number): string {
@@ -280,6 +282,8 @@ export async function runTdmReminders(now = new Date()) {
     const players = (await User.find({ teamId: t._id, status: { $ne: 'pending' } }).select('ign email status createdAt').lean())
       .filter((p) => playsDeal(p) && !paused.has(String(p._id)));
     if (slot === 'pay') {
+      // Screenshots take space in the database: keep the last SHOT_DAYS days of them (the counts stay).
+      await TdmDay.updateMany({ teamId: t._id, date: { $lt: addDays(today, -SHOT_DAYS) }, $or: [{ image: { $ne: '' } }, { 'images.0': { $exists: true } }] }, { $set: { image: '', images: [] } });
       const receiverName = deal.receiverId ? shortIgn((await User.findById(deal.receiverId).select('ign').lean())?.ign ?? 'the receiver') : 'the receiver';
       for (const p of players) {
         if (!finesApply(deal, p)) continue;

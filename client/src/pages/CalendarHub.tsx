@@ -1,33 +1,36 @@
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { BookUser, CalendarDays } from 'lucide-react';
+import { BookUser, CalendarDays, Swords } from 'lucide-react';
 import { cx } from '@/components/ui';
 
 import CalendarPage from './Calendar';
 import Scrims from './Scrims';
+import TdmCalendar from '@/components/TdmCalendar';
 
-type View = 'calendar' | 'scrims';
+type View = 'calendar' | 'scrims' | 'tdm';
 
 /** One tab for match history and scrim organizers, switched with a segmented control. The choice lives in the URL (?view=scrims). */
 export default function CalendarHub() {
   const [params, setParams] = useSearchParams();
-  const view: View = params.get('view') === 'scrims' ? 'scrims' : 'calendar';
+  const raw = params.get('view');
+  const view: View = raw === 'scrims' || raw === 'tdm' ? raw : 'calendar';
   // Push (not replace), so the back button returns to the other side.
-  const pick = (v: View) => { if (v !== view) setParams(v === 'scrims' ? { view: 'scrims' } : {}); };
+  const pick = (v: View) => { if (v !== view) setParams(v === 'calendar' ? {} : { view: v }); };
 
   return (
     <div>
       <SegmentedSwitch
-        label="Calendar or scrims"
+        label="Calendar, scrims or TDM"
         value={view}
         onChange={pick}
         options={[
           { id: 'calendar', label: 'Calendar', icon: CalendarDays },
           { id: 'scrims', label: 'Scrims', icon: BookUser },
+          { id: 'tdm', label: 'TDM', icon: Swords },
         ]}
         className="mb-5"
       />
-      {view === 'scrims' ? <Scrims /> : <CalendarPage />}
+      {view === 'scrims' ? <Scrims /> : view === 'tdm' ? <TdmCalendar /> : <CalendarPage />}
     </div>
   );
 }

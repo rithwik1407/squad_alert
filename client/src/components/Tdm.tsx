@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -403,7 +404,10 @@ export function TdmCard() {
         <Swords className="h-5 w-5 text-ember-400" aria-hidden />TDM today
         <span className="ml-auto rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-xs font-normal normal-case text-zinc-300">{doneCount}/{b.players.length} done</span>
       </h2>
-      <p className="mt-0.5 text-xs text-zinc-400">{b.minMatches} TDM matches each, every day. Tap a ✓ photo to see the screenshot.</p>
+      <p className="mt-0.5 flex items-center gap-2 text-xs text-zinc-400">
+        <span className="flex-1">{b.minMatches} TDM matches each, every day. Tap a ✓ photo to see the screenshot.</span>
+        <Link to="/calendar?view=tdm" className="shrink-0 font-semibold text-ember-300">All days →</Link>
+      </p>
 
       <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
         {b.players.map((p) => {

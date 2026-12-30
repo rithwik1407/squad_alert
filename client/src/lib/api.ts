@@ -1,4 +1,4 @@
-import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User, DayBoard, DayChoice, TdmBoard, TdmHistory, TdmPaymentItem, TdmProofResult, TdmSettings, TdmStatus } from './types';
+import type { BotDraft, BadgeBoard, Challenge, ChallengeRun, Availability, ChatMessage, ChatMode, ChatMute, ChatState, CalendarMonth, CheckinMatch, ClassicInvite, InboxItem, JoinRequest, Match, GuestStat, MatchReport, MyStats, NotificationLog, ParsedSchedule, TeamStats, ScorecardRow, ScrimSeries, ScrimSeriesInput, ScrimSeriesList, Team, User, DayBoard, DayChoice, TdmBoard, TdmDayView, TdmHistory, TdmMonth, TdmPaymentItem, TdmProofResult, TdmSettings, TdmStatus } from './types';
 
 /** Empty in production: Vercel rewrites /api/* to the Render backend so the auth cookie stays first-party. */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -142,7 +142,9 @@ export const api = {
   tdmSkip: () => request<TdmStatus>('POST', '/tdm/skip'),
   tdmPay: (image?: string) => request<TdmStatus>('POST', '/tdm/pay', image ? { image } : {}, 60_000),
   tdmBoard: () => request<TdmBoard>('GET', '/tdm/board'),
-  tdmProofImage: (userId: string) => request<{ image: string }>('GET', `/tdm/proof/${userId}`),
+  tdmProofImage: (userId: string, date?: string) => request<{ image: string; images: string[] }>('GET', `/tdm/proof/${userId}${date ? `?date=${date}` : ''}`),
+  tdmMonth: (month: string) => request<TdmMonth>('GET', `/tdm/month?month=${month}`),
+  tdmDay: (date: string) => request<TdmDayView>('GET', `/tdm/day?date=${date}`),
   tdmPayments: () => request<{ pending: TdmPaymentItem[]; recent: TdmPaymentItem[] }>('GET', '/tdm/payments'),
   tdmReview: (id: string, ok: boolean) => request<{ ok: true }>('POST', `/tdm/payments/${id}`, { ok }),
   tdmSettings: () => request<TdmSettings>('GET', '/tdm/settings'),

@@ -485,3 +485,6 @@ export interface TdmHistory {
   fines: { date: string; amount: number; streak: number; status: 'owed' | 'pending' | 'paid' | 'waived' }[];
   payments: { id: string; amount: number; dates: string[]; status: 'pending' | 'ok' | 'rejected'; at: string; reviewedAt: string | null }[];
 }
+export interface TdmMonth { month: string; today: string; startDate: string; players: number; minMatches: number; days: { date: string; done: number; shots: number; missed: number }[] }
+export interface TdmDayPlayer { userId: string; ign: string; avatar: string; matches: number; done: boolean; shots: number; cover: string; paused: boolean; fine: { amount: number; status: 'owed' | 'pending' | 'paid' } | null }
+export interface TdmDayView { date: string; today: string; startDate: string; minMatches: number; receiverId: string; players: TdmDayPlayer[] }
