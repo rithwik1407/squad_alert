@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { ah } from '../middleware/handlers.js';
 import { recentErrors, workerRunning, type OpsError } from '../lib/opsLog.js';
 import { getBullQueue } from '../scheduler/bull.js';
+import { mongoQueue } from '../scheduler/mongoQueue.js';
 import { telegramApi } from '../notifications/telegram.js';
 import { ensurePlayerBotWebhook, ensureTelegramWebhook } from '../lib/telegramWebhook.js';
 
@@ -143,6 +144,21 @@ let webhookCache: { at: number; info: WebhookInfo | null } | null = null;
 
 export function defaultOpsDeps(): OpsDeps {
   const q = () => getBullQueue();
+  if (config.queueDriver === 'mongo') {
+    const bull = defaultBullDeps();
+    return {
+      ...bull,
+      // The queue lives in MongoDB: "redis" here reports the database the queue uses.
+      redisPing: async () => { const t = Date.now(); await mongoose.connection.db?.admin().ping(); return Date.now() - t; },
+      jobCounts: () => mongoQueue.counts(),
+      failedJobs: (limit) => mongoQueue.failed(limit),
+      retryFailed: (maxAgeMs, limit) => mongoQueue.retryFailed(maxAgeMs, limit),
+    };
+  }
+  return defaultBullDeps(q);
+}
+
+function defaultBullDeps(q: () => ReturnType<typeof getBullQueue> = () => getBullQueue()): OpsDeps {
   return {
     dbState: () => mongoose.connection.readyState,
     redisPing: async () => {

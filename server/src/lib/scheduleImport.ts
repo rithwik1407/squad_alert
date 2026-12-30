@@ -35,7 +35,9 @@ export async function createMatchBatch(queue: QueueLike, teamId: Types.ObjectId 
     batchId,
   })));
   const created = await Match.find({ _id: { $in: docs.map((d) => d._id) } }).sort({ startAt: 1 });
-  await Promise.all(created.map((m) => upsertMatchJob(queue, { id: String(m._id), ...m.toObject() })));
+  // A queue hiccup must never stop the matches from being saved: the catch-up sweep still sends their alerts.
+  await Promise.all(created.map((m) => upsertMatchJob(queue, { id: String(m._id), ...m.toObject() })
+    .catch((e) => console.error(`[schedule] could not queue the alert for ${m._id}:`, (e as Error).message))));
   return { created, batchId };
 }
 
