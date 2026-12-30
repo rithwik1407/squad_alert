@@ -68,7 +68,7 @@ function ProofUpload({ minMatches, onDone }: { minMatches: number; onDone?: (r: 
   async function send(file: File) {
     setBusy(true); setError(''); setResult(null); setWaited(0);
     try {
-      const [image, small] = await Promise.all([fileToDataUrl(file, 1800, 0.9), fileToDataUrl(file, 900, 0.72)]);
+      const [image, small] = await Promise.all([fileToDataUrl(file, 1280, 0.8), fileToDataUrl(file, 900, 0.68)]);
       const r = await api.tdmProof(image, small, setWaited);
       setResult(r);
       await refresh();
@@ -382,55 +382,51 @@ function ImageModal({ src, title, onClose }: { src: string | null; title: string
   );
 }
 
+/** Home: a compact TDM strip. Who has played today at a glance; tap a ✓ photo for the screenshot. */
 export function TdmCard() {
   const { user } = useAuth();
   const board = useQuery({ queryKey: ['tdm-board'], queryFn: api.tdmBoard, staleTime: 20_000 });
   const me = useTdmMe();
   const toast = useToast();
   const [view, setView] = useState<{ src: string; title: string } | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
   const b = board.data;
   if (!b?.on) return null;
   const s = me.data;
   const doneCount = b.players.filter((p) => p.done).length;
 
-  async function open(p: NonNullable<typeof b>["players"][number]) {
+  async function open(p: NonNullable<typeof b>['players'][number]) {
     if (!p.hasImage) return;
-    try { setView({ src: (await api.tdmProofImage(p.userId)).image, title: `${short(p.ign)} · TDM today` }); } catch (e) { toast.error(e); }
+    setOpening(p.userId);
+    try { setView({ src: (await api.tdmProofImage(p.userId)).image, title: `${short(p.ign)} · TDM today` }); } catch (e) { toast.error(e); } finally { setOpening(null); }
   }
 
   return (
-    <section aria-labelledby="tdm-card-h" className="glass gborder p-4 sm:p-5">
-      <h2 id="tdm-card-h" className="flex items-center gap-2 whitespace-nowrap text-xl font-bold uppercase text-white">
-        <Swords className="h-5 w-5 text-ember-400" aria-hidden />TDM today
-        <span className="ml-auto rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-xs font-normal normal-case text-zinc-300">{doneCount}/{b.players.length} done</span>
-      </h2>
-      <p className="mt-0.5 flex items-center gap-2 text-xs text-zinc-400">
-        <span className="flex-1">{b.minMatches} TDM matches each, every day. Tap a ✓ photo to see the screenshot.</span>
-        <Link to="/calendar?view=tdm" className="shrink-0 font-semibold text-ember-300">All days →</Link>
-      </p>
+    <section aria-labelledby="tdm-card-h" className="glass gborder px-4 py-3.5">
+      <div className="flex items-center gap-2">
+        <Swords className="h-4 w-4 text-ember-400" aria-hidden />
+        <h2 id="tdm-card-h" className="font-display text-base font-bold uppercase tracking-wide text-white">TDM today</h2>
+        <span className={cn('rounded-md px-1.5 py-0.5 font-mono text-[11px]', doneCount === b.players.length ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.06] text-zinc-300')}>{doneCount}/{b.players.length}</span>
+        <Link to="/calendar?view=tdm" className="ml-auto text-xs font-semibold text-ember-300 hover:text-ember-200">All days</Link>
+      </div>
 
-      <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+      <ul className={cn('mt-3 gap-1', b.players.length <= 5 ? 'grid grid-cols-5' : 'flex overflow-x-auto pb-0.5 [scrollbar-width:none]')}>
         {b.players.map((p) => {
           const mine = p.userId === user?._id;
+          const label = p.paused ? 'paused' : p.done ? `${p.matches} ✓` : p.matches ? `${p.matches}/${b.minMatches}` : 'not yet';
           return (
-            <li key={p.userId}>
+            <li key={p.userId} className="min-w-0 shrink-0">
               <button type="button" onClick={() => void open(p)} disabled={!p.hasImage}
-                aria-label={`${short(p.ign)}: ${p.done ? 'done' : `${p.matches} of ${b.minMatches}`}${p.owed ? `, owes ₹${p.owed}` : ''}`}
-                className={cn('flex h-[7.25rem] w-full flex-col items-center justify-center gap-1 rounded-xl border px-1.5 transition-colors',
-                  p.done ? 'border-emerald-400/40 bg-emerald-500/[0.08]' : p.matches ? 'border-amber-400/40 bg-amber-500/[0.06]' : 'border-white/10 bg-black/30',
-                  p.hasImage && 'hover:border-white/30', mine && 'ring-1 ring-ember-400/50')}>
-                <span className="relative">
-                  <Avatar name={p.ign} src={p.avatar} size={42} dim={!p.done && !p.matches} />
-                  {p.done && <span className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-emerald-500 ring-2 ring-ink-900"><Check className="h-3 w-3 text-white" aria-hidden /></span>}
+                aria-label={`${short(p.ign)}: ${p.done ? `played ${p.matches}` : p.paused ? 'paused' : `${p.matches} of ${b.minMatches}`}${p.owed ? `, owes ₹${p.owed}` : ''}${p.hasImage ? '. Tap to see the screenshot' : ''}`}
+                className="group flex w-full min-w-[3.6rem] flex-col items-center gap-1 rounded-xl py-1 transition-transform active:scale-95 disabled:active:scale-100">
+                <span className={cn('relative rounded-full p-[2px]', p.done ? 'bg-emerald-400' : p.matches ? 'bg-amber-400' : 'bg-white/10', mine && !p.done && 'bg-ember-400/70')}>
+                  <span className="block rounded-full bg-ink-900 p-[2px]"><Avatar name={p.ign} src={p.avatar} size={40} dim={!p.done && !p.matches} /></span>
+                  {p.done && <span className="absolute -bottom-0.5 -right-0.5 grid h-4 w-4 place-items-center rounded-full bg-emerald-500 ring-2 ring-ink-900"><Check className="h-2.5 w-2.5 text-white" aria-hidden /></span>}
+                  {opening === p.userId && <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50"><Loader2 className="h-4 w-4 animate-spin text-white" aria-hidden /></span>}
                 </span>
-                <span className="w-full truncate text-center text-[12px] font-semibold text-zinc-100">{short(p.ign)}</span>
-                <span className={cn('font-mono text-[11px]', p.done ? 'text-emerald-300' : p.matches ? 'text-amber-300' : 'text-zinc-500')}>
-                  {p.done ? `${p.matches} played` : p.matches ? `${p.matches}/${b.minMatches}` : p.paused ? 'off' : 'not yet'}
-                </span>
-                {p.paused && <span className="rounded bg-white/10 px-1.5 text-[10px] font-semibold uppercase text-zinc-300">paused</span>}
-                {p.owed > 0 && !p.paying && !p.paused && <span className={cn('rounded px-1.5 font-mono text-[10px]', p.overdue ? 'bg-red-500/25 font-bold text-red-200' : 'bg-amber-500/15 text-amber-300')}>₹{p.owed} {p.overdue ? 'overdue' : 'due'}</span>}
-                {p.paying && <span className="rounded bg-sky-500/15 px-1.5 font-mono text-[10px] text-sky-300">paid · checking</span>}
-                {p.receiver && !p.owed && !p.paying && !p.paused && <span className="rounded bg-ember-500/15 px-1.5 text-[10px] font-semibold uppercase text-ember-300">gets fines</span>}
+                <span className="w-full truncate text-center text-[11px] font-semibold text-zinc-100">{short(p.ign)}</span>
+                <span className={cn('font-mono text-[10px] leading-none', p.done ? 'text-emerald-300' : p.matches ? 'text-amber-300' : 'text-zinc-500')}>{label}</span>
+                {p.owed > 0 && !p.paying && !p.paused && <span className={cn('rounded px-1 font-mono text-[9px] leading-[14px]', p.overdue ? 'bg-red-500/25 text-red-200' : 'bg-amber-500/15 text-amber-300')}>₹{p.owed}</span>}
               </button>
             </li>
           );
@@ -438,21 +434,21 @@ export function TdmCard() {
       </ul>
 
       {s?.plays && (!s.day?.done || s.owedTotal > 0) && (
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="mt-2.5 flex gap-2">
           {!s.day?.done && (
-            <Button className="h-12 justify-center" onClick={() => openTdm('upload')} icon={<ImagePlus className="h-4 w-4" aria-hidden />}>
-              {s.day?.matches ? `Send more · ${s.day.matches}/${s.minMatches}` : 'Send TDM screenshot'}
-            </Button>
+            <button type="button" onClick={() => openTdm('upload')} className="btn-primary h-10 flex-1 justify-center text-sm">
+              <ImagePlus className="h-4 w-4" aria-hidden />{s.day?.matches ? `More · ${s.day.matches}/${s.minMatches}` : 'Upload TDM'}
+            </button>
           )}
           {s.owedTotal > 0 && (
-            <Button variant="ghost" onClick={() => openTdm('pay')} icon={<IndianRupee className="h-4 w-4" aria-hidden />}
-              className={cn('h-12 justify-center border', s.overdueTotal > 0 ? 'border-red-400/50 bg-red-500/10 text-red-100' : 'border-white/15')}>
-              {s.overdueTotal > 0 ? `Overdue · pay ₹${s.owedTotal}` : `Pay due ₹${s.owedTotal}`}
-            </Button>
+            <button type="button" onClick={() => openTdm('pay')}
+              className={cn('flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold', s.overdueTotal > 0 ? 'border-red-400/50 bg-red-500/10 text-red-100' : 'border-white/15 text-zinc-100 hover:bg-white/5')}>
+              <IndianRupee className="h-4 w-4" aria-hidden />{s.overdueTotal > 0 ? `Overdue ₹${s.owedTotal}` : `Pay ₹${s.owedTotal}`}
+            </button>
           )}
         </div>
       )}
-      {s?.pending && <p className="mt-3 text-center text-xs text-sky-300">Your ₹{s.pending.amount} payment is waiting for {s.selfPay ? 'the admin' : short(s.receiver.ign)} to confirm.</p>}
+      {s?.pending && <p className="mt-2 text-center text-[11px] text-sky-300">₹{s.pending.amount} sent · waiting for {s.selfPay ? 'the admin' : short(s.receiver.ign)} to confirm</p>}
       <ImageModal src={view?.src ?? null} title={view?.title ?? ''} onClose={() => setView(null)} />
     </section>
   );

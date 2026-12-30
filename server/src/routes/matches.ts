@@ -153,11 +153,16 @@ export function matchesRouter(getQueue: () => QueueLike) {
       Object.assign(filter, current);
     } else if (scope === 'past') {
       filter.$and = played ? [finished, played] : [finished];
+      // History pages: ?before=<ISO date> loads the next (older) page.
+      const before = typeof req.query.before === 'string' ? new Date(req.query.before) : null;
+      if (before && !Number.isNaN(before.getTime())) (filter.$and as unknown[]).push({ startAt: { $lt: before } });
     } else if (played) {
       filter.$or = [current, played];
     }
-    const matches = await Match.find(filter).sort({ startAt: scope === 'past' ? -1 : 1 }).limit(100);
-    res.json({ matches: await view(matches, String(req.user!._id), isCaptain(req)) });
+    const PAGE = 100;
+    const matches = await Match.find(filter).sort({ startAt: scope === 'past' ? -1 : 1 }).limit(PAGE + 1);
+    const hasMore = matches.length > PAGE;
+    res.json({ matches: await view(matches.slice(0, PAGE), String(req.user!._id), isCaptain(req)), hasMore });
   }));
 
   /**

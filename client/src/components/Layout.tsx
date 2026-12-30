@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { LiveDot } from './LiveDot';
 import { scrollTopNow } from '@/lib/smoothScroll';
 import { ErrorBoundary } from './ErrorBoundary';
-import { Bell, BookUser, CalendarClock, CalendarDays, Home, LogOut, Medal, Settings, Shield, Sparkles, Swords, Users, BarChart3 } from 'lucide-react';
+import { Bell, BookUser, CalendarClock, CalendarDays, Home, LogOut, Medal, Settings, Shield, Sparkles, Swords, Users, BarChart3, History } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useJoinRequests } from '@/lib/useJoinRequests';
 import { useInbox } from '@/lib/useInbox';
@@ -45,6 +45,7 @@ export function Layout() {
         { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/ai', label: 'Squad AI', icon: Sparkles },
         { to: '/calendar?view=scrims', label: 'Scrims', icon: BookUser },
+        { to: '/calendar?view=history', label: 'History', icon: History },
         { to: '/calendar?view=tdm', label: 'TDM', icon: Swords },
         { to: '/challenges', label: 'Challenges', icon: Medal },
         { to: '/team', label: 'Team', icon: Users },
@@ -58,6 +59,7 @@ export function Layout() {
         { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/ai', label: 'Squad AI', icon: Sparkles },
         { to: '/calendar?view=scrims', label: 'Scrims', icon: BookUser },
+        { to: '/calendar?view=history', label: 'History', icon: History },
         { to: '/calendar?view=tdm', label: 'TDM', icon: Swords },
         { to: '/challenges', label: 'Challenges', icon: Medal },
         { to: '/notifications', label: 'Inbox', icon: Bell },

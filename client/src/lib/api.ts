@@ -87,6 +87,7 @@ export const api = {
   removeMember: (id: string) => request<{ team: Team }>('DELETE', `/team/members/${id}`),
 
   matches: (scope: 'upcoming' | 'past' | 'all' = 'upcoming') => request<{ matches: Match[] }>('GET', `/matches?scope=${scope}`),
+  matchHistory: (before?: string) => request<{ matches: Match[]; hasMore?: boolean }>('GET', `/matches?scope=past${before ? `&before=${encodeURIComponent(before)}` : ''}`),
   match: (id: string) => request<{ match: Match }>('GET', `/matches/${id}`),
   createMatch: (b: Record<string, unknown>) => request<{ match: Match }>('POST', '/matches', b),
   createMatches: (matches: Record<string, unknown>[]) => request<{ matches: Match[]; batchId: string }>('POST', '/matches/bulk', { matches }),
@@ -225,7 +226,7 @@ async function tdmProof(image: string, small: string, onWait?: (seconds: number)
   const { jobId } = await request<{ jobId: string }>('POST', '/tdm/proof', { image, small }, 60_000);
   const started = Date.now();
   while (Date.now() - started < 230_000) {
-    await new Promise((r) => setTimeout(r, 2000));
+    await new Promise((r) => setTimeout(r, 1000));
     const j = await request<{ status: 'reading' | 'done' | 'failed'; seconds?: number; result?: TdmProofResult; error?: string }>('GET', `/tdm/proof-job/${jobId}`);
     if (j.status === 'done' && j.result) return j.result;
     if (j.status === 'failed') throw new Error(j.error || 'Could not read the screenshot');
