@@ -245,7 +245,8 @@ export function matchesRouter(getQueue: () => QueueLike) {
     const team = await Team.findById(teamIdOf(req));
     const drop = body.drop || (body.map !== MAP_TBD ? team?.drops.get(body.map) : '') || '';
     const match = await Match.create({ ...body, drop, teamId: teamIdOf(req) });
-    const schedule = await upsertMatchJob(getQueue(), { id: String(match._id), ...match.toObject() });
+    const schedule = await upsertMatchJob(getQueue(), { id: String(match._id), ...match.toObject() })
+      .catch((e) => { console.error('[matches] could not queue the alert:', (e as Error).message); return null; });
     res.status(201).json({ match: (await view([match], String(req.user!._id)))[0], schedule });
   }));
 

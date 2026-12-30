@@ -17,7 +17,10 @@ export const config = {
   isProd,
   port: Number(process.env.PORT ?? 4000),
   mongoUri: req('MONGODB_URI', isProd ? undefined : 'mongodb://127.0.0.1:27017/squadsync'),
-  redisUrl: req('REDIS_URL', isProd ? undefined : 'redis://127.0.0.1:6379'),
+  /** Only for QUEUE_DRIVER=bull. The default queue lives in MongoDB (see scheduler/mongoQueue.ts). */
+  redisUrl: process.env.REDIS_URL ?? (isProd ? '' : 'redis://127.0.0.1:6379'),
+  /** 'mongo' (default): alert jobs in MongoDB. 'bull': BullMQ on Redis (needs REDIS_URL). */
+  queueDriver: (process.env.QUEUE_DRIVER === 'bull' ? 'bull' : 'mongo') as 'mongo' | 'bull',
   jwtSecret: req('JWT_SECRET', isProd ? undefined : 'dev-only-insecure-secret-change-me'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '30d',
   clientUrl: process.env.CLIENT_URL ?? 'http://localhost:5173',
