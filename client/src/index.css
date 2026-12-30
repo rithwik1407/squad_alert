@@ -253,3 +253,24 @@
   .chart3d .recharts-dot, .chart3d .recharts-active-dot { filter: drop-shadow(0 3px 2px rgba(0,0,0,.7)); }
 }
 @media (prefers-reduced-motion: reduce) { .chart3d > .chart3d-plane, .chart3d:hover > .chart3d-plane { transition: none; } }
+
+/* ---------- Effect components (components/effects) ---------- */
+/* Border beam: a rotating conic gradient masked down to a 1px ring, so only the edge lights up. */
+.border-beam {
+  position: absolute; inset: 0; pointer-events: none; border-radius: inherit; padding: 1px; overflow: hidden; z-index: 2;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.border-beam-spin {
+  position: absolute; inset: -150%; animation: beamSpin 6s linear infinite;
+  background: conic-gradient(from 0deg, transparent 0 72%, rgb(var(--ember-300)) 86%, rgb(var(--ember-500)) 90%, transparent 100%);
+}
+@keyframes beamSpin { to { transform: rotate(1turn); } }
+/* Shimmer sweep for ShimmerButton. */
+.shimmer-sweep {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%);
+  transform: translateX(-100%); animation: shimmerSweep 2.6s ease-in-out infinite;
+}
+@keyframes shimmerSweep { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .border-beam-spin, .shimmer-sweep { animation: none !important; } .shimmer-sweep { display: none; } }
