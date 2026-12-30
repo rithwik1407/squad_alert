@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { LiveDot } from './LiveDot';
 import { scrollTopNow } from '@/lib/smoothScroll';
 import { ErrorBoundary } from './ErrorBoundary';
-import { Bell, BookUser, CalendarClock, CalendarDays, Home, LogOut, Medal, Settings, Sparkles, Swords, Users, BarChart3 } from 'lucide-react';
+import { Bell, BookUser, CalendarClock, CalendarDays, Home, LogOut, Medal, Settings, Shield, Sparkles, Swords, Users, BarChart3 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useJoinRequests } from '@/lib/useJoinRequests';
 import { useInbox } from '@/lib/useInbox';
@@ -41,6 +41,7 @@ export function Layout() {
     ? [
         { to: '/', label: 'Home', icon: Home },
         { to: '/matches', label: 'Matches', icon: CalendarClock },
+        { to: '/squad', label: 'Squad', icon: Shield },
         { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/ai', label: 'Squad AI', icon: Sparkles },
         { to: '/calendar?view=scrims', label: 'Scrims', icon: BookUser },
@@ -52,6 +53,7 @@ export function Layout() {
       ]
     : [
         { to: '/', label: 'Home', icon: Home },
+        { to: '/squad', label: 'Squad', icon: Shield },
         { to: '/stats', label: 'Stats', icon: BarChart3 },
         { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/ai', label: 'Squad AI', icon: Sparkles },
@@ -61,7 +63,7 @@ export function Layout() {
         { to: '/notifications', label: 'Inbox', icon: Bell },
         { to: '/settings', label: 'Settings', icon: Settings },
       ];
-  // Phone bar: 4 tabs for players, 5 for the captain. Calendar holds Scrims too; Squad AI and Settings sit in the top bar.
+  // Phone bar: 5 tabs (players get Squad here; the captain's sits in the top bar). Calendar holds Scrims too; Squad AI and Settings sit in the top bar.
   const phoneItems: Item[] = isCaptain
     ? [
         { to: '/', label: 'Home', icon: Home },
@@ -72,6 +74,7 @@ export function Layout() {
       ]
     : [
         { to: '/', label: 'Home', icon: Home },
+        { to: '/squad', label: 'Squad', icon: Shield },
         { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/stats', label: 'Stats', icon: BarChart3 },
         { to: '/notifications', label: 'Inbox', icon: Bell },
@@ -139,7 +142,12 @@ export function Layout() {
         <Logo compact />
         <div className="flex items-center gap-2">
           {team && <span className="flex min-w-0 flex-col items-end leading-none"><span className="max-w-[7.5rem] truncate whitespace-nowrap font-display text-sm font-bold tracking-wider text-zinc-300">{team.name}</span><LiveDot live={live} className="mt-1 text-[9px]" /></span>}
-          {/* Squad AI and Settings live up here so the bottom bar stays at 4-5 tabs. */}
+          {/* Squad AI and Settings live up here so the bottom bar stays at 4-5 tabs. The captain's bar is full, so their Squad page sits here too. */}
+          {isCaptain && (
+            <NavLink to="/squad" aria-label="Squad" className={({ isActive }) => cx('grid h-10 w-10 place-items-center rounded-lg transition-colors', isActive ? 'bg-ember-500/15 text-ember-400' : 'text-zinc-400 hover:bg-white/5 hover:text-white')}>
+              <Shield className="h-5 w-5" aria-hidden />
+            </NavLink>
+          )}
           <NavLink to="/ai" aria-label="Squad AI" className={({ isActive }) => cx('relative grid h-10 w-10 place-items-center rounded-lg transition-colors', isActive ? 'bg-ember-500/15 text-ember-400' : 'text-zinc-400 hover:bg-white/5 hover:text-white')}>
             <Sparkles className="h-5 w-5" aria-hidden />
             <AiDot ready={aiReady} busy={aiBusy && !wide} className="absolute right-1.5 top-1.5" />

@@ -12,6 +12,7 @@ const MatchForm = lazy(() => import('./pages/MatchForm'));
 const BulkMatchForm = lazy(() => import('./pages/BulkMatchForm'));
 const MatchDetail = lazy(() => import('./pages/MatchDetail'));
 const SquadSelect = lazy(() => import('./pages/SquadSelect'));
+const SquadPage = lazy(() => import('./pages/Squad'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Settings = lazy(() => import('./pages/Settings'));
 const TeamPage = lazy(() => import('./pages/Team'));
@@ -82,6 +83,7 @@ export function App() {
           <Route path="matches/:id" element={<MatchDetail />} />
           <Route path="matches/:id/edit" element={<Protected captain><MatchForm /></Protected>} />
           <Route path="matches/:id/squad" element={<Protected captain><SquadSelect /></Protected>} />
+          <Route path="squad" element={<SquadPage />} />
           <Route path="team" element={<Protected captain><TeamPage /></Protected>} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="stats" element={<Stats />} />
