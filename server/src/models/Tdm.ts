@@ -19,6 +19,8 @@ const tdmDaySchema = new Schema(
     done: { type: Boolean, default: false },
     /** The last screenshot sent, made small (JPEG data URL), for the team to look at. */
     image: { type: String, default: '' },
+    /** Up to the last 3 screenshots sent for the day (small JPEG data URLs), oldest first. */
+    images: { type: [String], default: [] },
   },
   { timestamps: true },
 );

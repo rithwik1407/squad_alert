@@ -25,6 +25,8 @@ function teamIdOf(req: Request) {
 
 const shortIgn = (ign: string) => ign.replace(/^RARE\s*[|丨]\s*/i, '');
 const niceDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** Screenshots kept per player per day. */
+const MAX_SHOTS = 3;
 const image = z.string().max(6_000_000).regex(/^data:image\/(jpeg|png|webp);base64,/, 'Upload a JPG, PNG or WebP screenshot');
 
 tdmRouter.get('/me', ah(async (req, res) => {
@@ -55,7 +57,11 @@ tdmRouter.post('/proof', ah(async (req, res) => {
       const old = await TdmDay.findOne({ teamId, userId: user._id, date: d }).lean();
       const merged = [...new Set([...(old?.matchKeys ?? []), ...k])];
       const ok = merged.length >= deal.minMatches;
-      await TdmDay.updateOne({ teamId, userId: user._id, date: d }, { $set: { matchKeys: merged, matches: merged.length, done: ok } }, { upsert: true });
+      await TdmDay.updateOne(
+        { teamId, userId: user._id, date: d },
+        { $set: { matchKeys: merged, matches: merged.length, done: ok, ...(small ? { image: small } : {}) }, ...(small ? { $push: { images: { $each: [small], $slice: -MAX_SHOTS } } } : {}) },
+        { upsert: true },
+      );
       if (ok && !old?.done) {
         const gone = await TdmFine.deleteOne({ teamId, userId: user._id, date: d, status: 'owed' });
         pastDone.push(d);
@@ -69,7 +75,10 @@ tdmRouter.post('/proof', ah(async (req, res) => {
     if (keys.length || !prev) {
       await TdmDay.updateOne(
         { teamId, userId: user._id, date: today },
-        { $set: { matchKeys: all, matches: all.length, done, ...(keys.length ? { image: small ?? '' } : {}) } },
+        {
+          $set: { matchKeys: all, matches: all.length, done, ...(keys.length && small ? { image: small } : {}) },
+          ...(keys.length && small ? { $push: { images: { $each: [small], $slice: -MAX_SHOTS } } } : {}),
+        },
         { upsert: true },
       );
     }
@@ -178,9 +187,70 @@ tdmRouter.get('/board', ah(async (req, res) => {
 /** The screenshot a player sent today (opened from the board). */
 tdmRouter.get('/proof/:userId', ah(async (req, res) => {
   const teamId = teamIdOf(req);
-  const d = await TdmDay.findOne({ teamId, userId: req.params.userId, date: todayIST() }).select('image').lean();
-  if (!d?.image) throw notFound('No screenshot yet');
-  res.json({ image: d.image });
+  const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : todayIST();
+  const d = await TdmDay.findOne({ teamId, userId: req.params.userId, date }).select('image images').lean();
+  const shots = d?.images?.length ? d.images : d?.image ? [d.image] : [];
+  if (!shots.length) throw notFound('No screenshot for that day');
+  res.json({ images: shots, image: shots[shots.length - 1] });
+}));
+
+/** Month view for the TDM calendar: how many players proved each day. */
+tdmRouter.get('/month', ah(async (req, res) => {
+  const teamId = teamIdOf(req);
+  const today = todayIST();
+  const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : today.slice(0, 7);
+  const deal = await teamDeal(teamId);
+  const players = (await User.find({ teamId, status: { $ne: 'pending' } }).select('email status').lean()).filter(playsDeal);
+  const ids = new Set(players.map((p) => String(p._id)));
+  const [days, fines] = await Promise.all([
+    TdmDay.find({ teamId, date: { $gte: `${month}-01`, $lte: `${month}-31` } }).select('userId date done matches image images').lean(),
+    TdmFine.find({ teamId, date: { $gte: `${month}-01`, $lte: `${month}-31` }, status: { $ne: 'waived' } }).select('date').lean(),
+  ]);
+  const per = new Map<string, { done: number; shots: number; missed: number }>();
+  const row = (d: string) => per.get(d) ?? per.set(d, { done: 0, shots: 0, missed: 0 }).get(d)!;
+  for (const d of days) {
+    if (!ids.has(String(d.userId))) continue;
+    if (d.done) row(d.date).done += 1;
+    if (d.images?.length || d.image) row(d.date).shots += 1;
+  }
+  for (const f of fines) row(f.date).missed += 1;
+  res.json({
+    month, today, startDate: deal.on ? deal.startDate : '', players: players.length, minMatches: deal.minMatches,
+    days: [...per].map(([date, v]) => ({ date, ...v })).sort((a, b) => a.date.localeCompare(b.date)),
+  });
+}));
+
+/** One day for everyone: status, matches, the fine and the first screenshot (the rest load on tap). */
+tdmRouter.get('/day', ah(async (req, res) => {
+  const teamId = teamIdOf(req);
+  const today = todayIST();
+  const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : today;
+  if (date > today) throw badRequest('That day has not come yet');
+  const deal = await teamDeal(teamId);
+  const players = (await User.find({ teamId, status: { $ne: 'pending' } }).select('ign avatar email status createdAt').sort({ createdAt: 1 }).lean()).filter(playsDeal);
+  const [days, fines, controls] = await Promise.all([
+    TdmDay.find({ teamId, date }).select('userId matches done image images').lean(),
+    TdmFine.find({ teamId, date }).select('userId amount status').lean(),
+    TdmPlayer.find({ teamId }).lean(),
+  ]);
+  const dayOf = new Map(days.map((d) => [String(d.userId), d]));
+  const fineOf = new Map(fines.map((f) => [String(f.userId), f]));
+  const ctlOf = new Map(controls.map((c) => [String(c.userId), c]));
+  res.json({
+    date, today, startDate: deal.on ? deal.startDate : '', minMatches: deal.minMatches, receiverId: String(deal.receiverId ?? ''),
+    players: players.map((p) => {
+      const d = dayOf.get(String(p._id));
+      const f = fineOf.get(String(p._id));
+      const c = ctlOf.get(String(p._id));
+      const shots = d?.images?.length ? d.images : d?.image ? [d.image] : [];
+      const paused = c ? pausedOn({ pausedFrom: c.pausedFrom ?? '', pauses: (c.pauses ?? []).map((x) => ({ from: x.from ?? '', to: x.to ?? '' })), countFrom: '', base: 0 }, date) : false;
+      return {
+        userId: String(p._id), ign: p.ign, avatar: p.avatar ?? '', matches: d?.matches ?? 0, done: Boolean(d?.done),
+        shots: shots.length, cover: shots[shots.length - 1] ?? '', paused,
+        fine: f && f.status !== 'waived' ? { amount: f.amount, status: f.status } : null,
+      };
+    }),
+  });
 }));
 
 /** The receiver and the admin check payments. */

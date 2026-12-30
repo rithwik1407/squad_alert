@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { LiveDot } from './LiveDot';
 import { scrollTopNow } from '@/lib/smoothScroll';
 import { ErrorBoundary } from './ErrorBoundary';
-import { Bell, BookUser, CalendarClock, CalendarDays, Home, LogOut, Medal, Settings, Sparkles, Users, BarChart3 } from 'lucide-react';
+import { Bell, BookUser, CalendarClock, CalendarDays, Home, LogOut, Medal, Settings, Sparkles, Swords, Users, BarChart3 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useJoinRequests } from '@/lib/useJoinRequests';
 import { useInbox } from '@/lib/useInbox';
@@ -44,6 +44,7 @@ export function Layout() {
         { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/ai', label: 'Squad AI', icon: Sparkles },
         { to: '/calendar?view=scrims', label: 'Scrims', icon: BookUser },
+        { to: '/calendar?view=tdm', label: 'TDM', icon: Swords },
         { to: '/challenges', label: 'Challenges', icon: Medal },
         { to: '/team', label: 'Team', icon: Users },
         { to: '/notifications', label: 'Inbox', icon: Bell },
@@ -55,6 +56,7 @@ export function Layout() {
         { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/ai', label: 'Squad AI', icon: Sparkles },
         { to: '/calendar?view=scrims', label: 'Scrims', icon: BookUser },
+        { to: '/calendar?view=tdm', label: 'TDM', icon: Swords },
         { to: '/challenges', label: 'Challenges', icon: Medal },
         { to: '/notifications', label: 'Inbox', icon: Bell },
         { to: '/settings', label: 'Settings', icon: Settings },
@@ -74,10 +76,10 @@ export function Layout() {
         { to: '/stats', label: 'Stats', icon: BarChart3 },
         { to: '/notifications', label: 'Inbox', icon: Bell },
       ];
-  const scrimsView = loc.pathname === '/calendar' && new URLSearchParams(loc.search).get('view') === 'scrims';
-  /** NavLink only looks at the path, so tell Calendar and Scrims apart by ?view in the sidebar. */
+  const calView = loc.pathname === '/calendar' ? new URLSearchParams(loc.search).get('view') ?? '' : null;
+  /** NavLink only looks at the path, so tell Calendar, Scrims and TDM apart by ?view in the sidebar. */
   const sideActive = (to: string, pathActive: boolean) =>
-    to === '/calendar' ? pathActive && !scrimsView : to.startsWith('/calendar?') ? scrimsView : pathActive;
+    to === '/calendar' ? pathActive && !calView : to.startsWith('/calendar?') ? calView === new URLSearchParams(to.split('?')[1]).get('view') : pathActive;
   const badgeText = (n: number) => (n > 9 ? '9+' : String(n));
 
   return (
