@@ -61,7 +61,9 @@ export class NotCareerScreenError extends HttpError {
 const PROMPT = `This is a BGMI (Battlegrounds Mobile India) "Career Results" screen: a list of the player's recent matches.
 Each row shows a result label (Victory, Failed, SSS, a rank...), a mode name on top (e.g. "Arena", "Ranked Classic Mode (TPP)"),
 a detail line under it (e.g. "Squad-Arena Training: Warehouse", "Squad-Livik") and a date line like "India-12/26 14:18".
-Return every row you can read, top to bottom, including a row cut off at the bottom if its date is readable:
+Return EVERY row, top to bottom, one object per match. Count carefully: there are usually 4 to 6 rows, and the last one is often cut off
+at the bottom of the screen; include it whenever its date line is readable. Never merge two rows or skip one that looks like the one above it
+(several TDM rows in a row are normal). For each row give:
 mode (top line), detail (the line under it), date as MM/DD exactly as shown (e.g. "12/26"), time as HH:MM (e.g. "14:18"), result label.
 Set isCareerResults to true only if the image really is this Career Results list. For anything else set it to false and return no rows.`;
 
@@ -101,8 +103,11 @@ export function toCareerRows(text: string): CareerRow[] {
 const TASK: VisionTask<CareerRow[]> = {
   prompt: PROMPT, jsonHint: JSON_HINT, schema: SCHEMA, geminiSchema: GEMINI_SCHEMA,
   parse: toCareerRows, isFinal: (e) => e instanceof NotCareerScreenError, manual: 'try again in a minute',
-  // A player is waiting on this: ask every reader at once.
+  // A player is waiting on this: ask every reader at once. A fast reader can skip a row (often the last one),
+  // so the answer with the most TDM matches within a few seconds of the first wins.
   race: true,
+  score: (rows) => rows.filter(isTdm).length,
+  settleMs: 7_000,
 };
 
 export function readCareerResults(dataUrl: string): Promise<CareerRow[]> {

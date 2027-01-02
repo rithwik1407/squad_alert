@@ -20,6 +20,22 @@ describe('raceReaders', () => {
     const p = raceReaders([{ name: 'a', run: after(5, 'x') }, { name: 'b', run: after(50, 'ok') }], task(() => { throw new Final('not that screen'); }), Date.now() + 1000);
     await expect(p).rejects.toThrow('not that screen');
   });
+  it('with a score, a more complete answer a bit later beats a fast sloppy one', async () => {
+    const t = { ...task(), score: (out: string) => out.length, settleMs: 100 };
+    const out = await raceReaders([{ name: 'fast', run: after(5, 'ab') }, { name: 'good', run: after(40, 'abc') }], t, Date.now() + 1000);
+    expect(out).toBe('abc');
+  });
+  it('with a score, an answer after the wait is not waited for', async () => {
+    const t = { ...task(), score: (out: string) => out.length, settleMs: 20 };
+    const out = await raceReaders([{ name: 'fast', run: after(5, 'ab') }, { name: 'slow', run: after(300, 'abcdef') }], t, Date.now() + 1000);
+    expect(out).toBe('ab');
+  });
+  it('with a score, a reader saying "not that screen" does not override a good reading', async () => {
+    const t = { ...task((x) => { if (x === 'no') throw new Final('not that screen'); return x; }), score: (out: string) => out.length, settleMs: 50 };
+    const out = await raceReaders([{ name: 'a', run: after(5, 'abc') }, { name: 'b', run: after(15, 'no') }], t, Date.now() + 1000);
+    expect(out).toBe('abc');
+  });
+
   it('fails only when every reader failed', async () => {
     const p = raceReaders([{ name: 'a', run: after(5, new Error('busy')) }, { name: 'b', run: after(10, new Error('quota')) }], task(), Date.now() + 1000);
     await expect(p).rejects.toThrow(/busy|quota/);
