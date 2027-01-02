@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarCheck, Check, ChevronDown, Clock, Flame, HelpCircle, Lock, Moon, RotateCcw, Send, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { DayChoice } from '@/lib/types';
@@ -292,6 +292,76 @@ export function DayAvailabilityCard({ canAnswer = true, className, compact = fal
           </div>
         )}
       </div>}
+    </section>
+  );
+}
+
+/** One-word choice for the Home strip. */
+const SHORT: Record<DayChoice, string> = { full: 'Full', eg: 'EG 9–11', late: 'Late', maybe: 'Maybe', off: 'Off' };
+const DOT: Record<DayChoice, string> = { full: 'bg-emerald-400', eg: 'bg-ember-400', late: 'bg-sky-400', maybe: 'bg-amber-400', off: 'bg-red-400' };
+
+/**
+ * Home: today's availability of the whole team in one small row, like the TDM strip. Each photo has the colour of
+ * its answer and the time the player picked; tap to see everyone's answer in words.
+ */
+export function AvailabilityStrip({ className }: { className?: string }) {
+  const q = useDayBoard();
+  const [open, setOpen] = useState(false);
+  const d = q.data;
+  if (!d) return null;
+  const board = d.board;
+  const answered = board.filter((p) => p.choice).length;
+  const playing = board.filter((p) => p.choice && p.choice !== 'off').length;
+
+  return (
+    <section aria-labelledby="avail-strip-h" className={cn('glass gborder px-4 py-3.5', className)}>
+      <div className="flex items-center gap-2">
+        <CalendarCheck className="h-4 w-4 text-ember-400" aria-hidden />
+        <h2 id="avail-strip-h" className="font-display text-base font-bold uppercase tracking-wide text-white">Available today</h2>
+        <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">{playing} in · {answered}/{board.length} answered</span>
+      </div>
+
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="avail-strip-list"
+        className={cn('mt-3 w-full gap-1', board.length <= 5 ? 'grid grid-cols-5' : 'flex overflow-x-auto [scrollbar-width:none]')}>
+        {board.map((p) => {
+          const c = p.choice;
+          return (
+            <span key={p.userId} className="flex min-w-[3.6rem] flex-col items-center gap-1 py-1">
+              <span className={cn('relative rounded-full p-[2px]', c ? DOT[c] : 'bg-white/10')}>
+                <span className="block rounded-full bg-ink-900 p-[2px]"><Avatar name={p.ign} src={p.avatar} size={40} dim={!c || c === 'off'} /></span>
+                {c && (() => { const I = CHOICES[c].icon; return (
+                  <span className="absolute -bottom-0.5 -right-0.5 grid h-4 w-4 place-items-center rounded-full bg-ink-900 ring-1 ring-white/15"><I className={cn('h-2.5 w-2.5', CHOICES[c].tone)} aria-hidden /></span>
+                ); })()}
+              </span>
+              <span className="w-full truncate text-center text-[11px] font-semibold text-zinc-100">{short(p.ign)}</span>
+              <span className={cn('font-mono text-[10px] leading-none', c ? CHOICES[c].tone : 'text-zinc-500')}>{c ? SHORT[c] : 'no answer'}</span>
+              {c && c !== 'off' && p.time && <span className="w-full truncate text-center font-mono text-[9px] leading-none text-zinc-400">{p.time}</span>}
+            </span>
+          );
+        })}
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.ul id="avail-strip-list" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
+            <li className="h-2" aria-hidden />
+            {board.map((p) => {
+              const c = p.choice;
+              return (
+                <li key={p.userId} className="flex items-center gap-2.5 border-t border-white/[0.06] py-2 text-sm">
+                  <Avatar name={p.ign} src={p.avatar} size={26} />
+                  <span className="min-w-0 flex-1 truncate font-semibold text-zinc-100">{short(p.ign)}</span>
+                  <span className={cn('shrink-0 text-[13px]', c ? CHOICES[c].tone : 'text-zinc-500')}>
+                    {c ? CHOICES[c].label : 'No answer yet'}{c && c !== 'off' && p.time ? <span className="text-zinc-300"> · {p.time}</span> : null}
+                  </span>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+      {!open && <p className="mt-1 text-center text-[10px] text-zinc-500">Tap for everyone's answer and time</p>}
     </section>
   );
 }

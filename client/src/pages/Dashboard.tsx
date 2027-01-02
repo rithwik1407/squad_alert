@@ -18,7 +18,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { useToast } from '@/components/Toast';
 import { WHATSAPP_ENABLED } from '@/lib/features';
 import { PlayClassicCard, useHasLiveInvite } from '@/components/ClassicInvite';
-import { DayAvailabilityCard, useAnsweredToday, useAvailGuard } from '@/components/DayAvailability';
+import { AvailabilityStrip, DayAvailabilityCard, useAnsweredToday, useAvailGuard } from '@/components/DayAvailability';
 import { GreetingBar, MatchRail, NextDrop, TeamReadiness } from '@/components/lobby';
 import { CrestBanner } from '@/components/CrestBanner';
 import { SoundRequestsCard } from '@/components/SoundRequests';
@@ -223,7 +223,7 @@ function PlayerDashboard() {
         ) : (
           <Card><EmptyState title="No matches scheduled" text="When the admin schedules a scrim it shows up here. If you're picked, you'll get pinged before it starts." /></Card>
         )}
-        {!answeredToday && <DayAvailabilityCard compact />}
+        {answeredToday ? <AvailabilityStrip /> : <DayAvailabilityCard compact />}
         <TdmCard />
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
