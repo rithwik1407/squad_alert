@@ -80,8 +80,12 @@ export interface VisionTask<T> {
   isFinal: (e: unknown) => boolean;
   /** What the admin can do instead, ending the error messages, e.g. "type the numbers in". */
   manual: string;
-  /** Ask every reader at once and take the first good answer (small, time-critical reads like TDM proofs). */
+  /** Ask every reader at once (small, time-critical reads like TDM proofs). */
   race?: boolean;
+  /** With race: how complete an answer is. The best within settleMs of the first answer wins. */
+  score?: (out: T) => number;
+  /** With score: how long to wait for other readers after the first answer (default 6 s). */
+  settleMs?: number;
 }
 
 export interface ScorecardRead { rows: ScorecardRow[]; placement: number | null }
@@ -162,38 +166,59 @@ export async function readImage<T>(dataUrl: string, task: VisionTask<T>): Promis
   throw badRequest(`All screenshot readers are busy or out of free uses right now (${problems.join('; ') || 'out of time'}). Try again in a few minutes, or ${task.manual}.`);
 }
 
-/** All readers at once: the first that parses wins; a final answer ("not that kind of image") also ends it. */
+/**
+ * All readers at once. Without task.score, the first that parses wins. With it, the first answer opens a short
+ * window (task.settleMs) for the others, and the highest score wins: a fast but sloppy reader that skips a row
+ * can't decide alone. A final answer ("not that kind of image") ends it at once.
+ */
 export function raceReaders<T>(readers: { name: string; run: (until: number) => Promise<string> }[], task: VisionTask<T>, deadline: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let left = readers.length;
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const problems: string[] = [];
+    const answers: { name: string; out: T; score: number }[] = [];
+
+    const finish = () => {
+      if (settled || !answers.length) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      // Highest score; on a tie the earliest answer.
+      const best = answers.reduce((a, b) => (b.score > a.score ? b : a));
+      console.log(`[scorecard] ${best.name} chosen${answers.length > 1 ? ` (${answers.map((x) => `${x.name} ${x.score}`).join(', ')})` : ' (answered first)'}`);
+      resolve(best.out);
+    };
+
     for (const r of readers) {
       r.run(deadline)
         .then((text) => {
           if (settled) return;
+          let out: T;
           try {
-            const out = task.parse(text);
-            settled = true;
-            console.log(`[scorecard] ${r.name} answered first`);
-            resolve(out);
+            out = task.parse(text);
           } catch (e) {
-            if (task.isFinal(e)) { settled = true; reject(e); return; }
+            if (task.isFinal(e)) {
+              // Only final if nobody has read it properly yet.
+              if (!answers.length) { settled = true; if (timer) clearTimeout(timer); reject(e); }
+              return;
+            }
             throw e;
           }
+          answers.push({ name: r.name, out, score: task.score ? task.score(out) : 0 });
+          if (!task.score) { finish(); return; }
+          if (!timer) timer = setTimeout(finish, task.settleMs ?? 6_000);
         })
         .catch((e) => {
           if (settled) return;
-          if (task.isFinal(e)) { settled = true; reject(e); return; }
           problems.push(`${r.name}: ${(e as Error).message}`);
           console.warn(`[scorecard] ${r.name} could not read it: ${(e as Error).message}`);
         })
         .finally(() => {
           left -= 1;
-          if (!left && !settled) {
-            settled = true;
-            reject(badRequest(`All screenshot readers are busy or out of free uses right now (${problems.join('; ') || 'out of time'}). Try again in a few minutes, or ${task.manual}.`));
-          }
+          if (left || settled) return;
+          if (answers.length) { finish(); return; }
+          settled = true;
+          reject(badRequest(`All screenshot readers are busy or out of free uses right now (${problems.join('; ') || 'out of time'}). Try again in a few minutes, or ${task.manual}.`));
         });
     }
   });
